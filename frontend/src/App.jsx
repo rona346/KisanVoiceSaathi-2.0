@@ -6,9 +6,11 @@ import { TranscriptBox } from './components/TranscriptBox';
 import { AdvisoryCard } from './components/AdvisoryCard';
 import { SampleChips } from './components/SampleChips';
 import { ConversationHistory } from './components/ConversationHistory';
+import { FarmerContextCard } from './components/FarmerContextCard';
 import { TRANSLATIONS } from './data/translations';
 import { useSpeechRecognition } from './hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from './hooks/useSpeechSynthesis';
+import { useFarmerMemory } from './hooks/useFarmerMemory';
 import { fetchAdvisory } from './services/advisoryApi';
 import './App.css';
 
@@ -25,9 +27,19 @@ export default function App() {
   const [language, setLanguage] = useState('hi');
   const [advisory, setAdvisory] = useState(null);
   const [activeEntryId, setActiveEntryId] = useState(null);
-  const [history, setHistory] = useState([]);
   const [isLoadingAdvisory, setIsLoadingAdvisory] = useState(false);
   const [advisoryError, setAdvisoryError] = useState(null);
+
+  const {
+    consent,
+    profile,
+    history,
+    setConsent,
+    updateProfile,
+    recordHistoryEntry,
+    clearSavedData,
+    getRequestContext,
+  } = useFarmerMemory();
 
   const copy = TRANSLATIONS[language];
 
@@ -103,17 +115,22 @@ export default function App() {
     setActiveEntryId(null);
 
     try {
+      const { farmer_context, recent_history } = getRequestContext();
       const result = await fetchAdvisory({
         question: cleaned,
         language,
+        farmer_context,
+        recent_history,
       });
       const entryId = Date.now();
       setActiveEntryId(entryId);
       setAdvisory(result);
-      setHistory((prev) => [
-        { id: entryId, question: cleaned, advisory: result, language },
-        ...prev,
-      ]);
+      recordHistoryEntry({
+        id: entryId,
+        question: cleaned,
+        advisory: result,
+        language,
+      });
       const speechText = buildAdvisorySpeechText(result, copy);
       speak(speechText, language);
     } catch (err) {
@@ -239,6 +256,15 @@ export default function App() {
             chips={copy.chips}
             activeQuestion={transcript}
             onSelectChip={handleSelectChip}
+          />
+
+          <FarmerContextCard
+            consent={consent}
+            profile={profile}
+            copy={copy}
+            onToggleConsent={setConsent}
+            onChangeProfile={updateProfile}
+            onClearSavedData={clearSavedData}
           />
 
           <ConversationHistory
