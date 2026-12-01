@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Header } from './components/Header';
 import { WelcomeCard } from './components/WelcomeCard';
 import { VoiceControl } from './components/VoiceControl';
@@ -26,6 +26,8 @@ function buildAdvisorySpeechText(advisory, copy) {
 export default function App() {
   const [language, setLanguage] = useState('hi');
   const [advisory, setAdvisory] = useState(null);
+  const [advisoryWeatherRequested, setAdvisoryWeatherRequested] =
+    useState(false);
   const [activeEntryId, setActiveEntryId] = useState(null);
   const [isLoadingAdvisory, setIsLoadingAdvisory] = useState(false);
   const [advisoryError, setAdvisoryError] = useState(null);
@@ -42,6 +44,12 @@ export default function App() {
   } = useFarmerMemory();
 
   const copy = TRANSLATIONS[language];
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language;
+    }
+  }, [language]);
 
   const {
     isSupported,
@@ -86,6 +94,7 @@ export default function App() {
 
     setLanguage(nextLang);
     setAdvisory(null);
+    setAdvisoryWeatherRequested(false);
     setActiveEntryId(null);
     setAdvisoryError(null);
   };
@@ -94,6 +103,7 @@ export default function App() {
     stopSpeaking();
     clearSpeechError();
     setAdvisory(null);
+    setAdvisoryWeatherRequested(false);
     setActiveEntryId(null);
     setAdvisoryError(null);
     if (isListening) {
@@ -105,17 +115,19 @@ export default function App() {
 
   const submitAdvisoryRequest = async (questionText) => {
     const cleaned = questionText.trim();
-    if (!cleaned) return;
+    if (!cleaned || isLoadingAdvisory) return;
 
     stopSpeaking();
     clearSpeechError();
     setIsLoadingAdvisory(true);
     setAdvisoryError(null);
     setAdvisory(null);
+    setAdvisoryWeatherRequested(false);
     setActiveEntryId(null);
 
     try {
       const { farmer_context, recent_history } = getRequestContext();
+      const weatherWasRequested = Boolean(farmer_context?.district);
       const result = await fetchAdvisory({
         question: cleaned,
         language,
@@ -125,6 +137,7 @@ export default function App() {
       const entryId = Date.now();
       setActiveEntryId(entryId);
       setAdvisory(result);
+      setAdvisoryWeatherRequested(weatherWasRequested);
       recordHistoryEntry({
         id: entryId,
         question: cleaned,
@@ -134,7 +147,9 @@ export default function App() {
       const speechText = buildAdvisorySpeechText(result, copy);
       speak(speechText, language);
     } catch (err) {
-      setAdvisoryError(err.message || 'Request failed');
+      setAdvisory(null);
+      setAdvisoryWeatherRequested(false);
+      setAdvisoryError(err?.code === 'REQUEST_TIMEOUT' ? 'timeout' : 'generic');
     } finally {
       setIsLoadingAdvisory(false);
     }
@@ -148,6 +163,7 @@ export default function App() {
     clearSpeechError();
     setTranscript(question);
     setAdvisory(null);
+    setAdvisoryWeatherRequested(false);
     setActiveEntryId(null);
     setAdvisoryError(null);
   };
@@ -157,6 +173,7 @@ export default function App() {
     clearSpeechError();
     resetTranscript();
     setAdvisory(null);
+    setAdvisoryWeatherRequested(false);
     setActiveEntryId(null);
     setAdvisoryError(null);
   };
@@ -167,6 +184,7 @@ export default function App() {
       stopSpeaking();
       clearSpeechError();
       setAdvisory(null);
+      setAdvisoryWeatherRequested(false);
       setActiveEntryId(null);
       setAdvisoryError(null);
     }
@@ -196,6 +214,7 @@ export default function App() {
     clearSpeechError();
     resetTranscript();
     setAdvisory(null);
+    setAdvisoryWeatherRequested(false);
     setActiveEntryId(null);
     setAdvisoryError(null);
   };
@@ -242,6 +261,8 @@ export default function App() {
             advisory={advisory}
             isLoading={isLoadingAdvisory}
             error={advisoryError}
+            hasWeatherDistrict={advisoryWeatherRequested}
+            isLoadingWeather={Boolean(consent && profile.district.trim())}
             isSpeechSupported={isSpeechSupported}
             isSpeaking={isSpeaking}
             speechError={speechError}
@@ -249,6 +270,7 @@ export default function App() {
             onRepeat={handleRepeatAdvisory}
             onStopSpeaking={stopSpeaking}
             onAskAnother={handleAskAnotherQuestion}
+            onRetry={handleSubmitQuestion}
           />
 
           <SampleChips
@@ -269,7 +291,9 @@ export default function App() {
 
           <ConversationHistory
             entries={previousHistory}
+            consent={consent}
             copy={copy}
+            allTranslations={TRANSLATIONS}
             isSpeechSupported={isSpeechSupported}
             onRepeatEntry={handleRepeatHistoryEntry}
           />

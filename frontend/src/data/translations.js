@@ -10,13 +10,16 @@ export const TRANSLATIONS = {
     listeningLabel: 'सुन रहा हूँ... रोकने के लिए टैप करें',
     listeningSubLabel: 'कृपया माइक में साफ़ बोलें',
     micHint: 'अपना सवाल हिंदी या अंग्रेज़ी में बोलें',
+    voiceSectionLabel: 'आवाज़ से सवाल पूछें',
     stateIdle: 'स्थिति: तैयार',
     stateListening: 'स्थिति: सुन रहा हूँ...',
     stateSpeaking: 'स्थिति: सलाह पढ़ी जा रही है...',
     repeatBtn: 'दोबारा सुनें',
     stopAudioBtn: 'आवाज़ रोकें',
     askAnotherBtn: 'नया सवाल पूछें',
+    retryBtn: 'दोबारा कोशिश करें',
     historyTitle: 'पिछली बातचीत (इस सत्र का इतिहास)',
+    savedHistoryTitle: 'पिछली बातचीत (आपके डिवाइस पर सहेजी गई)',
     historyQuestionLabel: 'सवाल:',
     ttsUnsupportedMsg:
       'इस ब्राउज़र में आवाज़ में सलाह पढ़ने (Text-to-Speech) की सुविधा उपलब्ध नहीं है। आप नीचे लिखी सलाह पढ़ सकते हैं।',
@@ -28,11 +31,15 @@ export const TRANSLATIONS = {
     transcriptPlaceholder:
       'यहाँ आपकी बोली गई बात दिखेगी, या आप सीधे अपना सवाल यहाँ लिख सकते हैं।',
     listeningLive: 'सुन रहा हूँ...',
+    transcriptSubmitHint:
+      'सवाल जाँचें और सलाह पाने के लिए नीचे "फसल सलाह देखें" दबाएँ।',
     clearBtn: 'साफ़ करें',
     processBtn: 'फसल सलाह देखें',
     advisoryLoading: 'सलाह लाई जा रही है...',
     advisoryError:
       'सर्वर से संपर्क नहीं हो पाया। कृपया सुनिश्चित करें कि बैकएंड सर्वर चल रहा है।',
+    advisoryTimeoutError:
+      'सलाह लाने में अधिक समय लग रहा है। कृपया कुछ देर बाद दोबारा कोशिश करें।',
     demoBadge: 'डेमो डेटा',
     demoDisclaimer:
       'डेमो डेटा: यह एक प्रारंभिक प्रोटोटाइप सलाह है। किसी भी बड़े कदम से पहले अपने नजदीकी कृषि विज्ञान केंद्र (KVK) से सलाह अवश्य लें।',
@@ -59,6 +66,8 @@ export const TRANSLATIONS = {
       irrigationLabel: 'सिंचाई का साधन',
       selectPlaceholder: 'चुनें (वैकल्पिक)',
       clearBtn: 'सहेजा गया डेटा मिटाएँ',
+      clearedMsg:
+        'आपका सहेजा गया डेटा मिटा दिया गया है। अब कोई जानकारी सहेजी नहीं जा रही है।',
       soilOptions: [
         { value: 'loamy', label: 'दोमट (Loamy)' },
         { value: 'black', label: 'काली (Black)' },
@@ -73,6 +82,19 @@ export const TRANSLATIONS = {
         { value: 'sprinkler', label: 'स्प्रिंकलर / फव्वारा' },
         { value: 'rainfed', label: 'वर्षा आधारित' },
       ],
+    },
+    weatherSummary: {
+      title: 'लाइव मौसम',
+      sourceBadge: 'Open-Meteo',
+      loadingHint: 'लाइव मौसम और फसल सलाह लाई जा रही है...',
+      currentLabel: 'वर्तमान मौसम',
+      forecastLabel: 'अगले 3 दिन का पूर्वानुमान',
+      tempLabel: 'तापमान',
+      humidityLabel: 'नमी',
+      rainLabel: 'वर्षा',
+      windLabel: 'हवा',
+      rainProbLabel: 'बारिश संभावना',
+      unavailableMsg: 'इस ज़िले के लिए अभी लाइव मौसम उपलब्ध नहीं हो पाया।',
     },
     chipsTitle: 'या इनमें से एक सवाल चुनें:',
     unsupportedMsg:
@@ -115,13 +137,16 @@ export const TRANSLATIONS = {
     listeningLabel: 'Listening... Tap to Stop',
     listeningSubLabel: 'Speak clearly into your microphone',
     micHint: 'Speak your question about crops, water, or weather',
+    voiceSectionLabel: 'Voice input',
     stateIdle: 'Status: Ready',
     stateListening: 'Status: Listening...',
     stateSpeaking: 'Status: Speaking advisory...',
     repeatBtn: 'Repeat',
     stopAudioBtn: 'Stop',
     askAnotherBtn: 'Ask Another Question',
+    retryBtn: 'Try Again',
     historyTitle: 'Conversation History (This Session)',
+    savedHistoryTitle: 'Saved Conversation History (On This Device)',
     historyQuestionLabel: 'Question:',
     ttsUnsupportedMsg:
       'Audio playback (Text-to-Speech) is not supported in this browser. You can read the advisory below.',
@@ -133,11 +158,15 @@ export const TRANSLATIONS = {
     transcriptPlaceholder:
       'Your spoken question will appear here, or you can type your question directly.',
     listeningLive: 'Listening...',
+    transcriptSubmitHint:
+      'Review your question and tap "Get Advisory" below.',
     clearBtn: 'Clear',
     processBtn: 'Get Advisory',
     advisoryLoading: 'Fetching advisory...',
     advisoryError:
       'Could not reach the backend API. Please make sure the FastAPI server is running.',
+    advisoryTimeoutError:
+      'The request took too long to respond. Please try again in a moment.',
     demoBadge: 'Demo Data',
     demoDisclaimer:
       'Demo Data: This is a deterministic prototype advisory. Please consult your local Krishi Vigyan Kendra (KVK) before taking major field actions.',
@@ -165,6 +194,8 @@ export const TRANSLATIONS = {
       irrigationLabel: 'Irrigation Source',
       selectPlaceholder: 'Select (optional)',
       clearBtn: 'Clear Saved Data',
+      clearedMsg:
+        'Your saved data has been deleted. Nothing is being stored now.',
       soilOptions: [
         { value: 'loamy', label: 'Loamy' },
         { value: 'black', label: 'Black' },
@@ -179,6 +210,20 @@ export const TRANSLATIONS = {
         { value: 'sprinkler', label: 'Sprinkler' },
         { value: 'rainfed', label: 'Rainfed' },
       ],
+    },
+    weatherSummary: {
+      title: 'Live Weather',
+      sourceBadge: 'Open-Meteo',
+      loadingHint: 'Fetching live weather and advisory...',
+      currentLabel: 'Current Observed',
+      forecastLabel: '3-Day Forecast',
+      tempLabel: 'Temp',
+      humidityLabel: 'Humidity',
+      rainLabel: 'Rain',
+      windLabel: 'Wind',
+      rainProbLabel: 'Rain Chance',
+      unavailableMsg:
+        'Live weather is currently unavailable for this district.',
     },
     chipsTitle: 'Or try a sample question:',
     unsupportedMsg:

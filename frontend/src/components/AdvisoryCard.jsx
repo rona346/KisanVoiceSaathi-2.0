@@ -1,7 +1,11 @@
+import { getWeatherViewModel } from '../utils/weatherFormat';
+
 export function AdvisoryCard({
   advisory,
   isLoading,
   error,
+  hasWeatherDistrict = false,
+  isLoadingWeather = false,
   isSpeechSupported,
   isSpeaking,
   speechError,
@@ -9,19 +13,40 @@ export function AdvisoryCard({
   onRepeat,
   onStopSpeaking,
   onAskAnother,
+  onRetry,
 }) {
   if (isLoading) {
+    const loadingText =
+      isLoadingWeather && copy.weatherSummary?.loadingHint
+        ? copy.weatherSummary.loadingHint
+        : copy.advisoryLoading;
     return (
       <section className="advisory-card loading" aria-live="polite">
-        <p className="advisory-status">{copy.advisoryLoading}</p>
+        <p className="advisory-status">{loadingText}</p>
       </section>
     );
   }
 
   if (error) {
+    const errorMessage =
+      error === 'timeout' && copy.advisoryTimeoutError
+        ? copy.advisoryTimeoutError
+        : copy.advisoryError;
     return (
       <section className="advisory-card error" role="alert">
-        <p className="advisory-error-text">{copy.advisoryError}</p>
+        <p className="advisory-error-text">{errorMessage}</p>
+        {typeof onRetry === 'function' && (
+          <div className="error-actions">
+            <button
+              type="button"
+              className="btn-secondary btn-compact"
+              onClick={onRetry}
+              disabled={isLoading}
+            >
+              🔄 {copy.retryBtn}
+            </button>
+          </div>
+        )}
       </section>
     );
   }
@@ -43,6 +68,12 @@ export function AdvisoryCard({
       : speechError === 'synthesis-error'
         ? copy.ttsErrorMsg
         : null;
+
+  const weatherView = getWeatherViewModel(
+    advisory.weather_summary,
+    hasWeatherDistrict,
+    copy
+  );
 
   return (
     <section className="advisory-card" aria-live="polite">
@@ -66,6 +97,56 @@ export function AdvisoryCard({
             <li key={index}>{step}</li>
           ))}
         </ol>
+      )}
+
+      {weatherView.status === 'available' && (
+        <div className="weather-panel" aria-label={weatherView.title}>
+          <div className="weather-panel-header">
+            <span className="weather-panel-title">
+              🌦️ {weatherView.title} — {weatherView.location}
+            </span>
+            <span className="weather-source-badge">
+              {weatherView.sourceBadge}
+            </span>
+          </div>
+
+          <p className="weather-section-label">{weatherView.currentLabel}</p>
+          <div className="weather-current-grid">
+            {weatherView.metrics.map((metric) => (
+              <div key={metric.label} className="weather-metric-box">
+                <span className="weather-metric-label">{metric.label}</span>
+                <span className="weather-metric-value">{metric.value}</span>
+              </div>
+            ))}
+          </div>
+
+          {weatherView.forecast.length > 0 && (
+            <>
+              <p className="weather-section-label">
+                {weatherView.forecastLabel}
+              </p>
+              <div className="weather-forecast-list">
+                {weatherView.forecast.map((day) => (
+                  <div key={day.date} className="weather-forecast-row">
+                    <span className="weather-forecast-date">{day.date}</span>
+                    <span className="weather-forecast-temp">
+                      {day.tempRange}
+                    </span>
+                    <span className="weather-forecast-rain">
+                      {day.rainProb} ({day.rainMm})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {weatherView.status === 'unavailable' && (
+        <p className="weather-unavailable-note" role="status">
+          {weatherView.message}
+        </p>
       )}
 
       <div className="advisory-actions">

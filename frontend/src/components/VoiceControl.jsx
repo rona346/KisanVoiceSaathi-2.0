@@ -29,11 +29,23 @@ export function VoiceControl({
       : 'idle';
 
   return (
-    <section className="voice-section" aria-label="Voice input">
+    <section
+      className="voice-section"
+      aria-label={copy.voiceSectionLabel || 'Voice input'}
+    >
       <div className={`voice-state-pill ${statusClass}`} aria-live="polite">
         <span className="voice-state-dot" aria-hidden="true" />
         <span>{statusText}</span>
       </div>
+
+      {!isSupported && fallbackMessage && (
+        <div className="fallback-alert" role="alert">
+          <span className="fallback-icon" aria-hidden="true">
+            ⚠️
+          </span>
+          <p>{fallbackMessage}</p>
+        </div>
+      )}
 
       <button
         type="button"
@@ -63,7 +75,7 @@ export function VoiceControl({
 
       <p className="mic-hint">{copy.micHint}</p>
 
-      {fallbackMessage && (
+      {isSupported && fallbackMessage && (
         <div className="fallback-alert" role="alert">
           <span className="fallback-icon" aria-hidden="true">
             ⚠️

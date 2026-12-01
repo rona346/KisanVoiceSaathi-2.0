@@ -1,188 +1,261 @@
-# Kisan Voice Saathi
+# Kisan Voice Saathi 2.0
 
-A lightweight, mobile-first full-stack prototype for a voice-first agricultural assistant designed for farmers.
+A Hindi-first, voice-friendly, mobile-responsive agricultural advisory web application for Indian farmers, powered by Google Gemini, Open-Meteo weather intelligence, and consent-based local farmer memory.
 
-Built for **Wispr × Scaler** and **BUILD 2036 — Hack2skill**.
+Built for **Google Build with Gemini — GDG Cloud Udaipur 2026**.
 
-## Live Demo
+---
 
-- **Frontend (Vercel):** https://kisan-voice-saathi.vercel.app/
-- **Backend (Render):** https://kisanvoicesaathi.onrender.com
-- **Backend Health:** https://kisanvoicesaathi.onrender.com/health
+## Problem Statement
 
-## Features
+Many Indian farmers—especially in regions like Rajasthan—face barriers when seeking timely, actionable crop, irrigation, and weather-aware guidance:
 
-- **Hindi & English Interface:** Hindi-first UI in proper Devanagari script with a **हिंदी / English** language toggle
-- **Voice Input:** Browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) with a prominent **Tap to Speak** microphone button and clear fallback alerts when unsupported or when microphone permission is denied
-- **Editable Textarea Fallback:** Users can type or edit their question directly in Hindi or English before submitting
-- **Sample Question Chips:** Quick-fill chips for **Crop Health**, **Irrigation**, and **Weather**
-- **Explicit Advisory Submission:** Questions are sent to the backend only when the user clicks **फसल सलाह देखें / Get Advisory**
-- **Speech Synthesis & Playback Controls:** Automatic advisory text-to-speech playback (`window.speechSynthesis`) with **Repeat**, **Stop**, and **Ask Another Question** controls plus graceful handling if browser voices are unavailable
-- **Voice Status Indicators:** Clear UI state pills for **Ready**, **Listening**, and **Speaking**
-- **Session-Only Conversation History:** Preserves previous questions and advisories in React state for the current browser session
-- **Unsupported / Unrelated Question Handling:** Safely detects out-of-scope queries and guides the user back to supported agricultural topics
-- **Mobile-Responsive Layout:** Plain CSS layout with comfortable mobile touch targets and overflow protection
+- Agricultural portals are often English-heavy, text-dense, and hard to navigate on mobile devices.
+- Generic advice ignores local weather conditions (wind speed, rainfall probability, temperature) and farm-specific context (district, crops, soil, irrigation source).
+- Farmers need transparent privacy controls without mandatory accounts or invasive personal data collection.
 
-## Architecture
+---
+
+## Solution Overview
+
+**Kisan Voice Saathi 2.0** provides a simple, green-and-white, mobile-first companion where farmers can speak or type questions in **Hindi (Devanagari)** or **English**, optionally share consented farm context, and receive structured, weather-aware agricultural guidance with spoken audio playback.
+
+---
+
+## Key Features
+
+- **Gemini-Powered Agricultural Advisory:** Primary reasoning via the official `google-genai` SDK with structured JSON output (`category`, `title`, `summary`, `steps`), bounded `15s` request budget, and bounded retry for transient `503`/`429` errors.
+- **Resilient Multi-Tier Fallback:** Automatic fallback from **Gemini** → **OpenRouter** (`12s` timeout) → **Deterministic Demo Advisories** (`is_demo_data: true`), ensuring farmers always receive a safe, structured response.
+- **Consent-Based Farmer Context & Memory:** Opt-in `localStorage` memory (`kvs_farmer_memory_v1`, **OFF by default**) storing optional district, primary crops, soil type, irrigation source, and up to **3 recent conversation turns**—with one-tap **Clear Saved Data** deletion and visual confirmation.
+- **Open-Meteo Live Weather Intelligence:** Fetches current conditions (temperature, humidity, precipitation, wind speed) and a **3-day forecast** (min/max temperature, rainfall probability, rainfall amount, max wind speed) via Open-Meteo without requiring a weather API key.
+- **Rajasthan District Resolution & Caching:** Deterministic English/Devanagari Rajasthan district lookup (e.g., `Udaipur` / `उदयपुर`) with Open-Meteo geocoding fallback for other Indian locations and a `15-minute` in-memory TTL cache (`MAX_CACHE_ENTRIES = 256`).
+- **Hindi & English Interface:** Full Devanagari Hindi and English UI toggle (`हिंदी / English`) with synchronized `<html lang>` and per-turn history localization.
+- **Voice Input & Editable Transcript:** Browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) with editable `500`-character textarea, character counter (`>400` chars), sample question chips, and clear fallback alerts on unsupported browsers.
+- **Spoken Advisory Playback:** Browser `window.speechSynthesis` auto-playback with **Repeat**, **Stop**, and **Ask Another Question** controls.
+- **Privacy & Safety Guardrails:** Never collects phone numbers, Aadhaar, or exact GPS; treats farmer context and weather data as untrusted reference data; prohibits invented chemical/pesticide dosages; and enforces `ALLOWED_ORIGINS` CORS configuration.
+
+---
+
+## System Architecture
+
+```text
+React/Vite Farmer App → FastAPI Backend/API Orchestrator → Gemini reasoning + Weather Service + Advisory Engine → Personalized Farmer Advisory
+```
 
 ```mermaid
 flowchart TD
-    Farmer["Farmer (Browser User)"] --> Frontend["React + Vite Frontend (App.jsx)"]
-    Frontend --> Input["Voice Input (Web Speech API) or Editable Textarea / Sample Chips"]
-    Input -->|"Submit { question, language }"| Backend["FastAPI Backend (backend/main.py)"]
-    Backend --> Service["Advisory Service (backend/advisory.py)"]
-    Service -->|"If OPENROUTER_API_KEY set (12s timeout)"| OpenRouter["OpenRouter AI (/api/v1/chat/completions)"]
-    Service -->|"Missing key, timeout, error, or invalid JSON"| Fallback["Deterministic Demo Fallback"]
-    OpenRouter -->|"AI JSON (is_demo_data: false)"| Response["Advisory Response"]
-    Fallback -->|"Demo JSON (is_demo_data: true)"| Response
+    Farmer["Farmer (Mobile / Desktop Browser)"] --> Frontend["React + Vite App (frontend/src/App.jsx)"]
+    Frontend --> Voice["Web Speech API STT / Editable Textarea / Sample Chips"]
+    Frontend --> Memory["Opt-in Farmer Memory (localStorage: kvs_farmer_memory_v1)"]
+    Frontend -->|"POST /api/advisory (35s AbortController)"| Backend["FastAPI Orchestrator (backend/main.py)"]
+    Backend -->|"If consented district provided"| Weather["Weather Service (backend/weather.py → Open-Meteo + 15m TTL Cache)"]
+    Backend --> Advisory["Advisory Engine (backend/advisory.py)"]
+    Advisory -->|"1. Primary (15s budget, 1 bounded retry)"| Gemini["Google Gemini (google-genai)"]
+    Advisory -->|"2. Secondary fallback (12s timeout)"| OpenRouter["OpenRouter API"]
+    Advisory -->|"3. Final fallback"| Demo["Deterministic DEMO_ADVISORIES"]
+    Gemini --> Response["Structured Advisory (+ optional weather_summary)"]
+    OpenRouter --> Response
+    Demo --> Response
     Response --> Frontend
     Frontend --> TTS["Browser SpeechSynthesis (Auto-speak, Repeat, Stop)"]
-    Frontend --> History["Session Conversation History (React State)"]
 ```
 
-- The frontend sends only `{ question, language }` to `POST /api/advisory`.
-- Conversation history is maintained solely in frontend React state (`App.jsx`).
-- Previous conversation turns are not sent to the backend; the API is stateless with respect to conversation history.
+- **Stateless Backend:** Conversation history and farm context are stored only in the farmer's browser `localStorage` (when consented) and sent per request (capped at 3 recent turns). There is no server-side database.
 
-## AI Advisory & Fallback Behavior
+---
 
-- **`OPENROUTER_API_KEY` configured:** `backend/advisory.py` sends the farmer's question, selected language, and deterministic reference context to OpenRouter (`https://openrouter.ai/api/v1/chat/completions`) with a **12-second** bounded HTTP timeout (`OPENROUTER_TIMEOUT_SECONDS = 12.0`).
-- **Valid AI response:** Returns `is_demo_data: false` along with an AI disclaimer explicitly stating that the response is generated without live weather forecasts, satellite imagery, or live soil sensor data.
-- **Deterministic fallback:** If `OPENROUTER_API_KEY` is missing, or if OpenRouter times out, errors, or returns invalid JSON/schema, the backend falls back to `get_deterministic_advisory` (`is_demo_data: true`) across `crop_health`, `irrigation`, `weather`, `soil`, `general`, and `unsupported` categories.
-- **Disclaimer handling:** In both `AdvisoryCard.jsx` and `ConversationHistory.jsx`, an AI-generated advisory (`is_demo_data: false`) displays the backend AI disclaimer (`advisory.disclaimer`) without a demo badge, while a deterministic fallback (`is_demo_data: true`) displays the localized demo disclaimer (`copy.demoDisclaimer`, falling back to `advisory.disclaimer`) along with the **Demo Data** badge.
+## Technology Stack
 
-## Project Structure
+- **Frontend:** React 19, Vite 6, plain CSS, Browser Web Speech API (`SpeechRecognition` & `speechSynthesis`)
+- **Backend:** Python 3.11, FastAPI (`0.115.6`), Uvicorn (`0.34.0`), Pydantic (`>=2.12.5,<3.0.0`), `python-dotenv`
+- **AI & Weather:** `google-genai` (`>=2.33.0`), OpenRouter HTTP API (secondary fallback), Open-Meteo Forecast & Geocoding APIs
+- **Containers:** Docker & Docker Compose (`backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`)
+- **Testing:** Python `unittest` + FastAPI `TestClient`, Node.js built-in test runner (`node --test`)
+
+---
+
+## Repository Structure
 
 ```text
-KisanVoiceSaathi_Wispr2026/
+KisanVoiceSaathi_2.0/
 ├── .gitignore
-├── .python-version                        # Pinned Python 3.11.11 for Render
+├── .python-version                        # Pinned Python 3.11.11
 ├── docker-compose.yml
 ├── README.md
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── AdvisoryCard.jsx           # Active advisory, Repeat/Stop/Ask Another, badge & disclaimer
-│   │   │   ├── ConversationHistory.jsx    # Session-only previous Q&A list
-│   │   │   ├── Header.jsx                 # Branding & Hindi/English toggle
-│   │   │   ├── SampleChips.jsx            # Crop health, irrigation & weather chips
-│   │   │   ├── TranscriptBox.jsx          # Editable question textarea & submit button
-│   │   │   ├── VoiceControl.jsx           # Mic button, Ready/Listening/Speaking pill & alerts
-│   │   │   └── WelcomeCard.jsx            # Welcome greeting card
-│   │   ├── data/translations.js           # Hindi (Devanagari) & English UI copy + sample chips
-│   │   ├── hooks/
-│   │   │   ├── useSpeechRecognition.js    # Web Speech API input hook
-│   │   │   └── useSpeechSynthesis.js      # Browser SpeechSynthesis playback hook
-│   │   ├── services/advisoryApi.js        # POST /api/advisory client
-│   │   ├── App.jsx
-│   │   ├── App.css
-│   │   ├── index.css
-│   │   └── main.jsx
+├── backend/
+│   ├── .dockerignore
 │   ├── Dockerfile
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.js
-└── backend/
+│   ├── advisory.py                        # Gemini primary, OpenRouter & deterministic fallbacks
+│   ├── main.py                            # FastAPI app (/health, /api/advisory) & CORS
+│   ├── requirements.txt
+│   ├── weather.py                         # Open-Meteo client, district lookup & 15m TTL cache
+│   ├── test_advisory.py                   # Advisory, context, safety & fallback unit tests
+│   ├── test_cors.py                       # CORS origin & method restriction unit tests
+│   └── test_weather.py                    # Weather normalization, cache & failure tests
+└── frontend/
     ├── .dockerignore
-    ├── advisory.py                        # OpenRouter AI advisory + deterministic fallback
-    ├── main.py                            # FastAPI app (/health, /api/advisory)
-    ├── requirements.txt
-    ├── test_advisory.py                   # Unit tests for classification, AI parsing & fallback
-    └── Dockerfile
+    ├── Dockerfile
+    ├── index.html
+    ├── package.json
+    ├── package-lock.json
+    ├── vite.config.js
+    └── src/
+        ├── App.css
+        ├── App.jsx
+        ├── index.css
+        ├── main.jsx
+        ├── components/
+        │   ├── AdvisoryCard.jsx           # Active advisory, live weather panel, retry & TTS
+        │   ├── ConversationHistory.jsx    # Saved/session Q&A list (per-item localized)
+        │   ├── FarmerContextCard.jsx      # Consent toggle, farm profile & clear-data action
+        │   ├── Header.jsx                 # Branding & Hindi/English toggle
+        │   ├── SampleChips.jsx            # Quick-fill farming question chips
+        │   ├── TranscriptBox.jsx          # Editable 500-char question box & counter
+        │   ├── VoiceControl.jsx           # Mic button, status pill & fallback alerts
+        │   └── WelcomeCard.jsx            # Welcome greeting card
+        ├── data/
+        │   ├── translations.js            # Hindi (Devanagari) & English copy
+        │   └── translations.test.js
+        ├── hooks/
+        │   ├── useFarmerMemory.js         # Consent-gated localStorage memory hook
+        │   ├── useFarmerMemory.test.js
+        │   ├── useSpeechRecognition.js    # Web Speech API STT hook
+        │   └── useSpeechSynthesis.js      # Browser SpeechSynthesis TTS hook
+        ├── services/
+        │   ├── advisoryApi.js             # POST /api/advisory client (35s AbortController)
+        │   └── advisoryApi.test.js
+        └── utils/
+            ├── weatherFormat.js           # Weather panel view-model formatter
+            └── weatherFormat.test.js
 ```
 
-## API Endpoints
+---
 
-- `GET /health` — Health check returning:
-  ```json
-  {"status": "ok", "service": "kisan-voice-saathi-backend"}
-  ```
-- `POST /api/advisory` — Accepts `{"question": "...", "language": "hi" | "en"}` and returns:
-  - `question`
-  - `language`
-  - `category` (`crop_health` | `irrigation` | `weather` | `soil` | `general` | `unsupported`)
-  - `title`
-  - `summary`
-  - `steps`
-  - `is_demo_data` (`false` for OpenRouter AI responses, `true` for deterministic fallback)
-  - `disclaimer`
-
-## Environment Variables
-
-- `OPENROUTER_API_KEY` — API key for OpenRouter AI advisory requests (optional; without it, the backend uses deterministic demo fallback)
-- `OPENROUTER_MODEL` — Optional OpenRouter model override (defaults to `openrouter/auto`)
-- `VITE_API_BASE_URL` — Production backend base URL for the Vite frontend on Vercel (e.g., `https://kisanvoicesaathi.onrender.com`)
-
-Backend secrets are loaded from `backend/.env` locally (ignored by `.gitignore`) or configured via Render environment variables in production. Never commit API keys to Git.
-
-## Local Setup & Testing
+## Local Setup Instructions
 
 ### 1. Start the Backend (FastAPI)
 
-```bash
+```powershell
 cd backend
 python -m venv .venv
-# Windows PowerShell:
 .venv\Scripts\Activate.ps1
-# macOS / Linux:
-# source .venv/bin/activate
-
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 ### 2. Start the Frontend (React + Vite)
 
-In a new terminal:
+In a new terminal from the repository root:
 
-```bash
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in Google Chrome or Microsoft Edge. Vite automatically proxies `/api` and `/health` requests to `http://localhost:8000`.
+Open `http://localhost:5173` in Google Chrome or Microsoft Edge. Vite proxies `/api` and `/health` requests to `http://localhost:8000` (configurable via `VITE_API_PROXY_TARGET`).
 
-### 3. Run Tests & Frontend Build
+### 3. Docker Compose (Local Development)
 
-```bash
-# Backend unit tests (mocked OpenRouter + deterministic classification)
-python -m unittest discover -s backend -p "test_*.py" -v
-
-# Frontend production build
-npm --prefix frontend run build
-```
-
-## Docker Setup
-
-Run both services together with Docker Compose:
-
-```bash
+```powershell
 docker compose up --build
 ```
 
-- Frontend: `http://localhost:5173`
-- Backend API: `http://localhost:8000/health`
+---
 
-## Deployment
+## Environment Variables (Names Only)
 
-- **Frontend (Vercel):** https://kisan-voice-saathi.vercel.app/
-  - Root Directory: `frontend`
-  - Framework Preset: `Vite`
-  - Build Command: `npm run build`
-  - Output Directory: `dist`
-  - Environment Variable: `VITE_API_BASE_URL=https://kisanvoicesaathi.onrender.com`
-- **Backend (Render):** https://kisanvoicesaathi.onrender.com
-  - Root Directory: `backend`
-  - Python Runtime: `3.11.11` (pinned via `.python-version`)
-  - Build Command: `pip install -r requirements.txt`
-  - Start Command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-  - Health Check Path: `/health`
-  - Environment Variable: `OPENROUTER_API_KEY`
+Never commit `.env` files or API keys to Git.
 
-## Notes & Limitations
+### Backend (`backend/.env` locally or Cloud Run environment/secrets)
+- `GEMINI_API_KEY` — API key for the primary Google Gemini provider.
+- `GEMINI_MODEL` — Optional Gemini model override (defaults to `gemini-2.5-flash`).
+- `OPENROUTER_API_KEY` — Optional API key for the secondary OpenRouter fallback provider.
+- `OPENROUTER_MODEL` — Optional OpenRouter model override (defaults to `openrouter/auto`).
+- `ALLOWED_ORIGINS` — Comma-separated list of allowed frontend CORS origins (defaults to `http://localhost:5173,http://127.0.0.1:5173`; wildcard `*` is disallowed).
+- `RATE_LIMIT_REQUESTS` — Optional max `POST /api/advisory` requests per client per window (defaults to `15`).
+- `RATE_LIMIT_WINDOW_SECONDS` — Optional sliding-window duration in seconds (defaults to `60`).
 
-- Conversation history is session-only (stored in React state and cleared on page refresh).
-- Browser Web Speech API (`SpeechRecognition`) works best in Google Chrome or Microsoft Edge over `localhost` or `https`.
-- Advisory responses may be AI-generated via OpenRouter (`is_demo_data: false`) or deterministic fallback (`is_demo_data: true`).
-- This project is a hackathon prototype and does not provide live agricultural sensor, satellite, or weather monitoring data.
+### Frontend
+- `VITE_API_BASE_URL` — Production backend base URL baked into the Vite bundle at build time (leave unset locally to use Vite's `/api` dev proxy).
+- `VITE_API_PROXY_TARGET` — Optional Vite dev proxy target (defaults to `http://localhost:8000`).
+
+---
+
+## API Endpoints
+
+- `GET /health` — Returns `{"status": "ok", "service": "kisan-voice-saathi-backend"}`.
+- `POST /api/advisory` — Accepts `{ question, language, farmer_context?, recent_history? }` and returns `{ question, language, category, title, summary, steps, is_demo_data, disclaimer, weather_summary? }`.
+
+---
+
+## Testing Instructions
+
+### Backend Unit Tests (40 tests across 3 files)
+
+```powershell
+python -m unittest discover -s backend -p "test_*.py" -v
+```
+
+Covers [test_advisory.py](backend/test_advisory.py), [test_weather.py](backend/test_weather.py), and [test_cors.py](backend/test_cors.py) using mocked external APIs.
+
+### Frontend Unit Tests (10 tests across 4 files)
+
+```powershell
+node --test frontend/src/hooks/useFarmerMemory.test.js frontend/src/utils/weatherFormat.test.js frontend/src/services/advisoryApi.test.js frontend/src/data/translations.test.js
+```
+
+### Frontend Production Build
+
+```powershell
+npm --prefix frontend run build
+```
+
+---
+
+## Planned Deployment Overview
+
+Public production deployment is **pending** (live URLs are not yet active):
+
+### Backend — Google Cloud Run (Planned)
+- **Container & Startup:** Uses [backend/Dockerfile](backend/Dockerfile) (`python:3.11-slim`, `uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}`).
+- **Health Check:** `GET /health` (unrestricted by rate limiting).
+- **Environment & Secrets:** Store `GEMINI_API_KEY` and `OPENROUTER_API_KEY` (optional fallback) in **Google Cloud Secret Manager** and mount them into Cloud Run. Configure `GEMINI_MODEL`, `OPENROUTER_MODEL` (optional), `RATE_LIMIT_REQUESTS` (default `15`), `RATE_LIMIT_WINDOW_SECONDS` (default `60`), and `ALLOWED_ORIGINS` (set to the exact deployed frontend HTTPS origin, never `*`).
+- **Deploy Command Example (from `backend/`):**
+  ```bash
+  gcloud run deploy kisan-voice-saathi-api --source . --region asia-south1 --allow-unauthenticated
+  ```
+- **Known Production Limitations:**
+  - **Per-Instance Rate Limiter:** The in-memory `SlidingWindowRateLimiter` tracks requests per Cloud Run container instance (`N` autoscaled instances allow up to `N × limit`).
+  - **16 KB Body Guard:** Requests with `Content-Length > 16384` are rejected with `HTTP 413`; chunked requests omitting `Content-Length` are still bounded by Pydantic field limits (`question <= 500`, `recent_history <= 3`).
+
+### Frontend — Vercel or Firebase Hosting (Planned)
+- **Root Directory:** `frontend`
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Build Environment Variable:** `VITE_API_BASE_URL=<your-deployed-cloud-run-https-url>` (HTTPS is required for browser Web Speech API microphone access).
+- **Live URLs:** Pending deployment.
+
+---
+
+## Privacy, Limitations & Safety Disclaimers
+
+- **Client-Side Consent Memory:** Farmer context and recent history (max 3 turns) are **not** stored or transmitted unless the farmer explicitly enables consent, and are stored only in browser `localStorage` (`kvs_farmer_memory_v1`). Clicking **Clear Saved Data** deletes `localStorage` immediately. No phone numbers, Aadhaar, or exact GPS coordinates are collected.
+- **No Satellite or Soil Sensors:** Advisories do not use satellite imagery or live soil-sensor hardware. Live weather is used only when consent is ON, a district is provided, and Open-Meteo succeeds.
+- **Chemical & Agronomic Safety:** AI prompts instruct the model never to invent exact pesticide, fungicide, or fertilizer dosages or mixing ratios. Farmers should always verify product-specific dosages on registered labels and consult their local **Krishi Vigyan Kendra (KVK)** before major field actions.
+- **Browser Voice Support:** Web Speech API (`SpeechRecognition`) works primarily in Google Chrome and Microsoft Edge over `localhost` or `HTTPS`; unsupported browsers automatically show typing and sample-chip guidance.
+
+---
+
+## Project Status
+
+- **Implemented & Verified Locally:**
+  - Module 1: Gemini AI Core + OpenRouter + Deterministic Fallback
+  - Module 2: Consent-Based Farmer Context & Memory (`localStorage`)
+  - Module 3: Open-Meteo Weather Intelligence (Current + 3-Day Forecast)
+  - Module 4: Reliability & AI Quality Hardening
+  - Module 5: Farmer Experience & UI/UX Polish
+  - Module 6 (in progress): Production CORS hardening & 2.0 documentation
+- **Pending:**
+  - Final commit & push to `https://github.com/rona346/KisanVoiceSaathi-2.0`
+  - Public deployment to Google Cloud Run + Vercel/Firebase Hosting and post-deployment smoke testing

@@ -1,6 +1,8 @@
 export function ConversationHistory({
   entries,
+  consent = false,
   copy,
+  allTranslations,
   isSpeechSupported,
   onRepeatEntry,
 }) {
@@ -8,23 +10,28 @@ export function ConversationHistory({
     return null;
   }
 
+  const heading = consent
+    ? copy.savedHistoryTitle || copy.historyTitle
+    : copy.historyTitle;
+
   return (
-    <section className="history-section" aria-label={copy.historyTitle}>
-      <h2 className="history-heading">{copy.historyTitle}</h2>
+    <section className="history-section" aria-label={heading}>
+      <h2 className="history-heading">{heading}</h2>
       <div className="history-list">
         {entries.map((item) => {
+          const entryCopy = allTranslations?.[item.language] || copy;
           const entryTitle =
-            copy.advisoryCategories?.[item.advisory.category] ||
+            entryCopy.advisoryCategories?.[item.advisory.category] ||
             item.advisory.title;
           const entryDisclaimer = item.advisory.is_demo_data
-            ? copy.demoDisclaimer || item.advisory.disclaimer
+            ? entryCopy.demoDisclaimer || item.advisory.disclaimer
             : item.advisory.disclaimer;
 
           return (
             <article key={item.id} className="history-card">
               <div className="history-question-row">
                 <span className="history-q-label">
-                  {copy.historyQuestionLabel}
+                  {entryCopy.historyQuestionLabel}
                 </span>
                 <p className="history-q-text">“{item.question}”</p>
               </div>
@@ -32,7 +39,7 @@ export function ConversationHistory({
               <div className="advisory-header">
                 <h3 className="advisory-title">{entryTitle}</h3>
                 {item.advisory.is_demo_data && (
-                  <span className="demo-badge">{copy.demoBadge}</span>
+                  <span className="demo-badge">{entryCopy.demoBadge}</span>
                 )}
               </div>
 
@@ -54,7 +61,7 @@ export function ConversationHistory({
                   onClick={() => onRepeatEntry(item)}
                   disabled={!isSpeechSupported}
                 >
-                  🔊 {copy.repeatBtn}
+                  🔊 {entryCopy.repeatBtn}
                 </button>
               </div>
 

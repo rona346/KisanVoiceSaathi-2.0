@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 export function FarmerContextCard({
   consent,
   profile,
@@ -6,8 +8,21 @@ export function FarmerContextCard({
   onChangeProfile,
   onClearSavedData,
 }) {
+  const [showClearedNotice, setShowClearedNotice] = useState(false);
   const memCopy = copy.farmerMemory;
   if (!memCopy) return null;
+
+  const handleToggle = (checked) => {
+    if (checked) {
+      setShowClearedNotice(false);
+    }
+    onToggleConsent(checked);
+  };
+
+  const handleClear = () => {
+    onClearSavedData();
+    setShowClearedNotice(true);
+  };
 
   return (
     <section className="context-card" aria-label={memCopy.title}>
@@ -23,12 +38,18 @@ export function FarmerContextCard({
           type="checkbox"
           className="context-checkbox"
           checked={consent}
-          onChange={(e) => onToggleConsent(e.target.checked)}
+          onChange={(e) => handleToggle(e.target.checked)}
         />
         <span className="context-consent-label">{memCopy.consentLabel}</span>
       </label>
 
       <p className="context-privacy-note">{memCopy.privacyNote}</p>
+
+      {showClearedNotice && !consent && memCopy.clearedMsg && (
+        <p className="context-cleared-notice" role="status">
+          {memCopy.clearedMsg}
+        </p>
+      )}
 
       {consent && (
         <div className="context-fields">
@@ -108,7 +129,7 @@ export function FarmerContextCard({
             <button
               type="button"
               className="btn-secondary btn-compact"
-              onClick={onClearSavedData}
+              onClick={handleClear}
             >
               🗑️ {memCopy.clearBtn}
             </button>

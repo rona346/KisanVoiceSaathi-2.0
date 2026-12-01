@@ -3,11 +3,14 @@ const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || '').replace(
   ''
 );
 
+export const ADVISORY_REQUEST_TIMEOUT_MS = 35000;
+
 export async function fetchAdvisory({
   question,
   language,
   farmer_context,
   recent_history,
+  timeoutMs = ADVISORY_REQUEST_TIMEOUT_MS,
 }) {
   const payload = { question, language };
   if (farmer_context && Object.keys(farmer_context).length > 0) {
@@ -17,13 +20,29 @@ export async function fetchAdvisory({
     payload.recent_history = recent_history;
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/advisory`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), timeoutMs);
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/advisory`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      const timeoutError = new Error('Request timed out');
+      timeoutError.code = 'REQUEST_TIMEOUT';
+      throw timeoutError;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timerId);
+  }
 
   if (!response.ok) {
     let detail = 'Request failed';
