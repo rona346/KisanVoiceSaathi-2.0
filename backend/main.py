@@ -59,6 +59,7 @@ def create_app() -> FastAPI:
     )
     application.state.advisory_rate_limiter = rate_limiter
 
+    application.add_api_route("/", root_info, methods=["GET"])
     application.add_api_route("/health", health_check, methods=["GET"])
     application.add_api_route(
         "/api/advisory",
@@ -102,6 +103,18 @@ class AdvisoryRequest(BaseModel):
     language: Literal["hi", "en"] = "hi"
     farmer_context: FarmerContext | None = None
     recent_history: list[HistoryTurn] | None = Field(default=None, max_length=3)
+
+
+def root_info():
+    return {
+        "success": True,
+        "name": "Kisan Voice Saathi",
+        "version": "2.0.0",
+        "message": "Voice-first agricultural advisory API",
+        "status": "operational",
+        "documentation": "/docs",
+        "health": "/health",
+    }
 
 
 def health_check():

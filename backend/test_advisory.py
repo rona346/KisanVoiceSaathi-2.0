@@ -494,6 +494,22 @@ class FarmerContextAPITests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
 
+    def test_root_endpoint_returns_service_metadata(self):
+        resp = self.client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            resp.json(),
+            {
+                "success": True,
+                "name": "Kisan Voice Saathi",
+                "version": "2.0.0",
+                "message": "Voice-first agricultural advisory API",
+                "status": "operational",
+                "documentation": "/docs",
+                "health": "/health",
+            },
+        )
+
     def test_backward_compatible_request_without_context(self):
         mock_payload = {
             "category": "irrigation",
