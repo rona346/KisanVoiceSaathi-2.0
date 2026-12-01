@@ -184,14 +184,16 @@ Never commit `.env` files or API keys to Git.
 
 ## API Endpoints
 
+- `GET /` — Returns service metadata JSON (`success`, `name`, `version`, `message`, `status`, `documentation`, `health`).
 - `GET /health` — Returns `{"status": "ok", "service": "kisan-voice-saathi-backend"}`.
+- `GET /docs` — Interactive FastAPI OpenAPI/Swagger documentation UI.
 - `POST /api/advisory` — Accepts `{ question, language, farmer_context?, recent_history? }` and returns `{ question, language, category, title, summary, steps, is_demo_data, disclaimer, weather_summary? }`.
 
 ---
 
 ## Testing Instructions
 
-### Backend Unit Tests (40 tests across 3 files)
+### Backend Unit Tests (48 tests across 3 files)
 
 ```powershell
 python -m unittest discover -s backend -p "test_*.py" -v
@@ -213,28 +215,31 @@ npm --prefix frontend run build
 
 ---
 
-## Planned Deployment Overview
+## Production Deployment Overview
 
-Public production deployment is **pending** (live URLs are not yet active):
+Kisan Voice Saathi 2.0 is deployed in production:
 
-### Backend — Google Cloud Run (Planned)
+### Backend — Google Cloud Run (Deployed)
+- **Live Backend URL:** `https://kisan-voice-saathi-backend-1080711779427.asia-south1.run.app`
+- **Service Name & Region:** `kisan-voice-saathi-backend` (`asia-south1`, project `triple-upgrade-352904`)
+- **Latest Verified Revision:** `kisan-voice-saathi-backend-00003-fds` (`100%` traffic)
 - **Container & Startup:** Uses [backend/Dockerfile](backend/Dockerfile) (`python:3.11-slim`, `uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}`).
-- **Health Check:** `GET /health` (unrestricted by rate limiting).
-- **Environment & Secrets:** Store `GEMINI_API_KEY` and `OPENROUTER_API_KEY` (optional fallback) in **Google Cloud Secret Manager** and mount them into Cloud Run. Configure `GEMINI_MODEL`, `OPENROUTER_MODEL` (optional), `RATE_LIMIT_REQUESTS` (default `15`), `RATE_LIMIT_WINDOW_SECONDS` (default `60`), and `ALLOWED_ORIGINS` (set to the exact deployed frontend HTTPS origin, never `*`).
+- **Health & Root Checks:** `GET /` and `GET /health` (unrestricted by rate limiting), plus `GET /docs`.
+- **Environment & Secrets:** `GEMINI_API_KEY` and `OPENROUTER_API_KEY` are mounted from **Google Cloud Secret Manager**. Runtime configuration includes `GEMINI_MODEL`, `RATE_LIMIT_REQUESTS` (`15`), `RATE_LIMIT_WINDOW_SECONDS` (`60`), and `ALLOWED_ORIGINS` (`https://kisan-voice-saathi-2-0.vercel.app`, never `*`).
 - **Deploy Command Example (from `backend/`):**
   ```bash
-  gcloud run deploy kisan-voice-saathi-api --source . --region asia-south1 --allow-unauthenticated
+  gcloud run deploy kisan-voice-saathi-backend --source . --region asia-south1 --allow-unauthenticated
   ```
 - **Known Production Limitations:**
   - **Per-Instance Rate Limiter:** The in-memory `SlidingWindowRateLimiter` tracks requests per Cloud Run container instance (`N` autoscaled instances allow up to `N × limit`).
   - **16 KB Body Guard:** Requests with `Content-Length > 16384` are rejected with `HTTP 413`; chunked requests omitting `Content-Length` are still bounded by Pydantic field limits (`question <= 500`, `recent_history <= 3`).
 
-### Frontend — Vercel or Firebase Hosting (Planned)
+### Frontend — Vercel (Deployed)
+- **Live Frontend URL:** `https://kisan-voice-saathi-2-0.vercel.app/`
 - **Root Directory:** `frontend`
 - **Build Command:** `npm run build`
 - **Output Directory:** `dist`
-- **Build Environment Variable:** `VITE_API_BASE_URL=<your-deployed-cloud-run-https-url>` (HTTPS is required for browser Web Speech API microphone access).
-- **Live URLs:** Pending deployment.
+- **Build Environment Variable:** `VITE_API_BASE_URL=https://kisan-voice-saathi-backend-1080711779427.asia-south1.run.app` (HTTPS is required for browser Web Speech API microphone access).
 
 ---
 
@@ -249,13 +254,10 @@ Public production deployment is **pending** (live URLs are not yet active):
 
 ## Project Status
 
-- **Implemented & Verified Locally:**
+- **Implemented & Verified:**
   - Module 1: Gemini AI Core + OpenRouter + Deterministic Fallback
   - Module 2: Consent-Based Farmer Context & Memory (`localStorage`)
   - Module 3: Open-Meteo Weather Intelligence (Current + 3-Day Forecast)
   - Module 4: Reliability & AI Quality Hardening
   - Module 5: Farmer Experience & UI/UX Polish
-  - Module 6 (in progress): Production CORS hardening & 2.0 documentation
-- **Pending:**
-  - Final commit & push to `https://github.com/rona346/KisanVoiceSaathi-2.0`
-  - Public deployment to Google Cloud Run + Vercel/Firebase Hosting and post-deployment smoke testing
+  - Module 6: Production CORS hardening, Cloud Run backend deployment (`kisan-voice-saathi-backend`, revision `kisan-voice-saathi-backend-00003-fds`), Vercel frontend deployment (`https://kisan-voice-saathi-2-0.vercel.app/`), and live connectivity/UI audit
