@@ -22,7 +22,15 @@ export function AdvisoryCard({
         : copy.advisoryLoading;
     return (
       <section className="advisory-card loading" aria-live="polite">
-        <p className="advisory-status">{loadingText}</p>
+        <div className="advisory-loading-row">
+          <span className="advisory-spinner" aria-hidden="true" />
+          <p className="advisory-status">{loadingText}</p>
+        </div>
+        <div className="advisory-skeleton" aria-hidden="true">
+          <span className="skeleton-line skeleton-line-lg" />
+          <span className="skeleton-line skeleton-line-md" />
+          <span className="skeleton-line skeleton-line-sm" />
+        </div>
       </section>
     );
   }
@@ -34,7 +42,12 @@ export function AdvisoryCard({
         : copy.advisoryError;
     return (
       <section className="advisory-card error" role="alert">
-        <p className="advisory-error-text">{errorMessage}</p>
+        <div className="advisory-error-row">
+          <span className="advisory-error-icon" aria-hidden="true">
+            ⚠️
+          </span>
+          <p className="advisory-error-text">{errorMessage}</p>
+        </div>
         {typeof onRetry === 'function' && (
           <div className="error-actions">
             <button

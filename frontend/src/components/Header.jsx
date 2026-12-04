@@ -1,4 +1,11 @@
-export function Header({ appName, tagline, language, onToggleLanguage }) {
+export function Header({
+  appName,
+  tagline,
+  language,
+  onToggleLanguage,
+  backHref,
+  backLabel,
+}) {
   return (
     <header className="app-header">
       <div className="brand">
@@ -11,7 +18,14 @@ export function Header({ appName, tagline, language, onToggleLanguage }) {
         </div>
       </div>
 
-      <div className="lang-toggle" role="group" aria-label="Language toggle">
+      <div className="app-header-actions">
+        {backHref && backLabel && (
+          <a href={backHref} className="header-back-link">
+            {backLabel}
+          </a>
+        )}
+
+        <div className="lang-toggle" role="group" aria-label="Language toggle">
         <button
           type="button"
           className={`lang-btn ${language === 'hi' ? 'active' : ''}`}
@@ -28,6 +42,7 @@ export function Header({ appName, tagline, language, onToggleLanguage }) {
         >
           English
         </button>
+        </div>
       </div>
     </header>
   );

@@ -6,13 +6,25 @@ export function ConversationHistory({
   isSpeechSupported,
   onRepeatEntry,
 }) {
-  if (!Array.isArray(entries) || entries.length === 0) {
-    return null;
-  }
-
   const heading = consent
     ? copy.savedHistoryTitle || copy.historyTitle
     : copy.historyTitle;
+
+  if (!Array.isArray(entries) || entries.length === 0) {
+    const emptyMsg = consent
+      ? copy.savedHistoryEmptyMsg || copy.historyEmptyMsg
+      : copy.historyEmptyMsg;
+    if (!emptyMsg) return null;
+
+    return (
+      <section className="history-section" aria-label={heading}>
+        <h2 className="history-heading">{heading}</h2>
+        <div className="history-empty-card">
+          <p className="history-empty-text">{emptyMsg}</p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="history-section" aria-label={heading}>

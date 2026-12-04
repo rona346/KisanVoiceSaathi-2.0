@@ -46,7 +46,7 @@ export function FarmerContextCard({
       <p className="context-privacy-note">{memCopy.privacyNote}</p>
 
       {showClearedNotice && !consent && memCopy.clearedMsg && (
-        <p className="context-cleared-notice" role="status">
+        <p className="context-cleared-notice" role="status" aria-live="polite">
           {memCopy.clearedMsg}
         </p>
       )}

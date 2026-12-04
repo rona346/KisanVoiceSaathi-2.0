@@ -2,7 +2,7 @@
 
 A Hindi-first, voice-friendly, mobile-responsive agricultural advisory web application for Indian farmers, powered by Google Gemini, Open-Meteo weather intelligence, and consent-based local farmer memory.
 
-Built for **Google Build with Gemini — GDG Cloud Udaipur 2026**.
+Built for **Build with Gemini Mini Hackathon**, presented by **GDG Cloud Udaipur** as part of **Google Cloud Community Days Udaipur 2026**.
 
 ---
 
