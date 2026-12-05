@@ -10,7 +10,7 @@ import {
   readMemoryFromStorage,
   writeMemoryToStorage,
 } from './useFarmerMemory.js';
-import { fetchAdvisory } from '../services/advisoryApi.js';
+import { fetchActionWindow, fetchAdvisory } from '../services/advisoryApi.js';
 
 function createMockStorage() {
   const store = new Map();
@@ -131,6 +131,40 @@ test('fetchAdvisory omits context when consent OFF and sends when provided', asy
       language: 'hi',
       farmer_context: { district: 'Udaipur', crops: ['Wheat'] },
       recent_history: [{ question: 'Q1', category: 'general', summary: 'S1' }],
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('action-window request uses the same consent-gated validated farmer context', async () => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ decision: 'wait' }) };
+  };
+
+  try {
+    await fetchActionWindow({ action: 'sowing', language: 'en' });
+    assert.deepEqual(calls[0], { action: 'sowing', language: 'en' });
+
+    const farmer_context = buildFarmerContextPayload({
+      district: '  Udaipur  ',
+      cropsText: 'Wheat, Tomato',
+      soil_type: 'loamy',
+      irrigation_type: 'drip',
+    });
+    await fetchActionWindow({ action: 'sowing', language: 'hi', farmer_context });
+    assert.deepEqual(calls[1], {
+      action: 'sowing',
+      language: 'hi',
+      farmer_context: {
+        district: 'Udaipur',
+        crops: ['Wheat', 'Tomato'],
+        soil_type: 'loamy',
+        irrigation_type: 'drip',
+      },
     });
   } finally {
     globalThis.fetch = originalFetch;

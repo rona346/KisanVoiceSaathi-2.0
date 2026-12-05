@@ -6,7 +6,8 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
-from advisory import get_advisory
+from action_window import build_action_window
+from advisory import get_action_window_explanation, get_advisory
 from rate_limit import (
     SlidingWindowRateLimiter,
     create_rate_limit_dependency,
@@ -70,6 +71,16 @@ def create_app() -> FastAPI:
             Depends(create_rate_limit_dependency(rate_limiter)),
         ],
     )
+    application.add_api_route(
+        "/api/action-window",
+        create_action_window,
+        methods=["POST"],
+        response_model=ActionWindowResponse,
+        dependencies=[
+            Depends(enforce_advisory_body_limit),
+            Depends(create_rate_limit_dependency(rate_limiter)),
+        ],
+    )
     return application
 
 
@@ -103,6 +114,62 @@ class AdvisoryRequest(BaseModel):
     language: Literal["hi", "en"] = "hi"
     farmer_context: FarmerContext | None = None
     recent_history: list[HistoryTurn] | None = Field(default=None, max_length=3)
+
+
+class ActionWindowRequest(BaseModel):
+    action: Literal[
+        "irrigation", "spraying", "sowing", "harvesting", "fertilizer_application"
+    ]
+    language: Literal["hi", "en"] = "hi"
+    farmer_context: FarmerContext | None = None
+
+
+class DeterministicGuidanceResponse(BaseModel):
+    title: str
+    summary: str
+    steps: list[str]
+
+
+class WeatherCurrentResponse(BaseModel):
+    temp_c: float
+    humidity_pct: int
+    precipitation_mm: float
+    wind_kmh: float
+
+
+class WeatherForecastResponse(BaseModel):
+    date: str
+    temp_min_c: float
+    temp_max_c: float
+    rain_prob_pct: int
+    rain_mm: float
+    wind_max_kmh: float
+
+
+class WeatherSummaryResponse(BaseModel):
+    location: str
+    source: str
+    current: WeatherCurrentResponse
+    forecast: list[WeatherForecastResponse]
+
+
+class ActionWindowResponse(BaseModel):
+    action: Literal[
+        "irrigation", "spraying", "sowing", "harvesting", "fertilizer_application"
+    ]
+    decision: Literal[
+        "proceed_with_check",
+        "wait",
+        "avoid",
+        "inspect_first",
+        "weather_unavailable",
+    ]
+    recommended_date: str | None
+    rule_codes: list[str]
+    deterministic_guidance: DeterministicGuidanceResponse
+    weather_summary: WeatherSummaryResponse | None
+    explanation: str | None
+    explanation_provider: Literal["gemini", "openrouter", "deterministic"]
 
 
 def root_info():
@@ -152,6 +219,38 @@ def create_advisory(payload: AdvisoryRequest):
         recent_history=recent_history,
         weather_context=weather_context,
     )
+
+
+def create_action_window(payload: ActionWindowRequest):
+    """Return a deterministic action window with an optional non-authoritative explanation."""
+    farmer_context = (
+        payload.farmer_context.model_dump(exclude_none=True)
+        if payload.farmer_context is not None
+        else None
+    )
+    weather_context = None
+    district = farmer_context.get("district") if farmer_context else None
+    if isinstance(district, str) and district.strip():
+        try:
+            weather_context = get_weather_for_district(district)
+        except Exception:
+            weather_context = None
+    result = build_action_window(
+        action=payload.action,
+        language=payload.language,
+        weather_context=weather_context,
+    )
+    result.update(
+        get_action_window_explanation(
+            action=result["action"],
+            language=payload.language,
+            decision=result["decision"],
+            rule_codes=result["rule_codes"],
+            weather_summary=result["weather_summary"],
+            farmer_context=farmer_context,
+        )
+    )
+    return result
 
 
 app = create_app()

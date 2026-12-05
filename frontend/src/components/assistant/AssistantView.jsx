@@ -7,11 +7,13 @@ import { AdvisoryCard } from '../AdvisoryCard';
 import { SampleChips } from '../SampleChips';
 import { ConversationHistory } from '../ConversationHistory';
 import { FarmerContextCard } from '../FarmerContextCard';
+import { ActionWindowCard } from '../ActionWindowCard';
 import { TRANSLATIONS } from '../../data/translations';
 import { useSpeechRecognition } from '../../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { useFarmerMemory } from '../../hooks/useFarmerMemory';
-import { fetchAdvisory } from '../../services/advisoryApi';
+import { fetchActionWindow, fetchAdvisory } from '../../services/advisoryApi';
+import { buildActionWindowSpeechText } from '../../utils/actionWindowSpeech';
 
 function buildAdvisorySpeechText(advisory, copy) {
   if (!advisory) return '';
@@ -29,6 +31,10 @@ export function AssistantView({ language, onToggleLanguage }) {
   const [activeEntryId, setActiveEntryId] = useState(null);
   const [isLoadingAdvisory, setIsLoadingAdvisory] = useState(false);
   const [advisoryError, setAdvisoryError] = useState(null);
+  const [actionWindow, setActionWindow] = useState(null);
+  const [selectedAction, setSelectedAction] = useState(null);
+  const [isLoadingActionWindow, setIsLoadingActionWindow] = useState(false);
+  const [actionWindowError, setActionWindowError] = useState(null);
 
   const {
     consent,
@@ -89,6 +95,9 @@ export function AssistantView({ language, onToggleLanguage }) {
     setAdvisoryWeatherRequested(false);
     setActiveEntryId(null);
     setAdvisoryError(null);
+    setActionWindow(null);
+    setSelectedAction(null);
+    setActionWindowError(null);
   };
 
   const handleToggleSpeak = () => {
@@ -184,6 +193,29 @@ export function AssistantView({ language, onToggleLanguage }) {
 
   const handleSubmitQuestion = () => {
     submitAdvisoryRequest(transcript || interimTranscript);
+  };
+
+  const submitActionWindowRequest = async (action) => {
+    if (!action || isLoadingActionWindow) return;
+    stopSpeaking();
+    clearSpeechError();
+    setSelectedAction(action);
+    setIsLoadingActionWindow(true);
+    setActionWindowError(null);
+    setActionWindow(null);
+    try {
+      const { farmer_context } = getRequestContext();
+      const result = await fetchActionWindow({ action, language, farmer_context });
+      setActionWindow(result);
+      const speechText = buildActionWindowSpeechText(result, copy);
+      if (speechText) {
+        speak(speechText, language);
+      }
+    } catch (err) {
+      setActionWindowError(err?.code === 'REQUEST_TIMEOUT' ? 'timeout' : 'generic');
+    } finally {
+      setIsLoadingActionWindow(false);
+    }
   };
 
   const handleRepeatAdvisory = () => {
@@ -299,6 +331,27 @@ export function AssistantView({ language, onToggleLanguage }) {
               chips={copy.chips}
               activeQuestion={transcript}
               onSelectChip={handleSelectChip}
+            />
+
+            <ActionWindowCard
+              result={actionWindow}
+              selectedAction={selectedAction}
+              isLoading={isLoadingActionWindow}
+              error={actionWindowError}
+              copy={copy}
+              onSelectAction={submitActionWindowRequest}
+              onRetry={() => submitActionWindowRequest(selectedAction)}
+              isSpeechSupported={isSpeechSupported}
+              isSpeaking={isSpeaking}
+              onSpeak={() => {
+                const speechText = buildActionWindowSpeechText(actionWindow, copy);
+                if (speechText) {
+                  stopSpeaking();
+                  clearSpeechError();
+                  speak(speechText, language);
+                }
+              }}
+              onStopSpeaking={stopSpeaking}
             />
 
             <aside

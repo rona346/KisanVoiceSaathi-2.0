@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { TRANSLATIONS } from '../data/translations.js';
 import {
   ADVISORY_REQUEST_TIMEOUT_MS,
+  fetchActionWindow,
   fetchAdvisory,
 } from './advisoryApi.js';
 import { getWeatherViewModel } from '../utils/weatherFormat.js';
@@ -75,4 +76,55 @@ test('older advisory without weather_requested stays hidden even if district is 
   // Later user edits district in FarmerContextCard, but advisory's weatherRequested remains false.
   const view = getWeatherViewModel(undefined, false, TRANSLATIONS.en);
   assert.equal(view.status, 'hidden');
+});
+
+test('fetchActionWindow posts only action, language, and consented context', async () => {
+  const originalFetch = globalThis.fetch;
+  let receivedUrl = null;
+  let receivedPayload = null;
+  globalThis.fetch = async (url, options) => {
+    receivedUrl = url;
+    receivedPayload = JSON.parse(options.body);
+    return {
+      ok: true,
+      json: async () => ({
+        action: 'spraying',
+        decision: 'proceed_with_check',
+        recommended_date: '2026-12-06',
+      }),
+    };
+  };
+
+  try {
+    const result = await fetchActionWindow({
+      action: 'spraying',
+      language: 'en',
+      farmer_context: { district: 'Udaipur' },
+    });
+    assert.equal(receivedUrl, '/api/action-window');
+    assert.deepEqual(receivedPayload, {
+      action: 'spraying',
+      language: 'en',
+      farmer_context: { district: 'Udaipur' },
+    });
+    assert.equal(result.decision, 'proceed_with_check');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchActionWindow sends only action and language without consented context', async () => {
+  const originalFetch = globalThis.fetch;
+  let receivedPayload = null;
+  globalThis.fetch = async (_url, options) => {
+    receivedPayload = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ decision: 'wait' }) };
+  };
+
+  try {
+    await fetchActionWindow({ action: 'spraying', language: 'hi' });
+    assert.deepEqual(receivedPayload, { action: 'spraying', language: 'hi' });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
