@@ -10,11 +10,14 @@ from action_window import build_action_window
 from advisory import get_action_window_explanation, get_advisory
 from rate_limit import (
     AdvisoryBodyLimitMiddleware,
+    FallbackRateLimiter,
+    RedisSlidingWindowRateLimiter,
     SlidingWindowRateLimiter,
     create_rate_limit_dependency,
     enforce_advisory_body_limit,
     get_rate_limit_config,
 )
+from upstash_redis import Redis
 from weather import get_weather_for_district
 
 logging.basicConfig(
@@ -39,7 +42,7 @@ def get_allowed_origins() -> list[str]:
     return parsed or list(DEFAULT_ALLOWED_ORIGINS)
 
 
-def create_app() -> FastAPI:
+def create_app(use_redis: bool = True) -> FastAPI:
     application = FastAPI(
         title="Kisan Voice Saathi API",
         description="Voice-first agricultural advisory backend for Kisan Voice Saathi",
@@ -57,10 +60,46 @@ def create_app() -> FastAPI:
     )
 
     max_requests, window_seconds = get_rate_limit_config()
-    rate_limiter = SlidingWindowRateLimiter(
+    fallback_limiter = SlidingWindowRateLimiter(
         max_requests=max_requests,
         window_seconds=window_seconds,
     )
+    redis_url = os.environ.get("UPSTASH_REDIS_REST_URL", "").strip()
+    redis_token = os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip()
+
+    if use_redis and redis_url and redis_token:
+        try:
+            redis_client = Redis(
+                url=redis_url,
+                token=redis_token,
+                rest_retries=1,
+                rest_retry_interval=1,
+                allow_telemetry=False,
+            )
+            redis_limiter = RedisSlidingWindowRateLimiter(
+                redis=redis_client,
+                max_requests=max_requests,
+                window_seconds=window_seconds,
+            )
+            rate_limiter = FallbackRateLimiter(
+                primary=redis_limiter,
+                fallback=fallback_limiter,
+            )
+            logging.getLogger(__name__).info(
+                "shared_rate_limiter_configured backend=upstash_redis"
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).error(
+                "redis_rate_limiter_initialization_failed fallback=in_memory error_type=%s",
+                type(exc).__name__,
+            )
+            rate_limiter = fallback_limiter
+    else:
+        logging.getLogger(__name__).warning(
+            "redis_rate_limiter_not_configured fallback=in_memory"
+        )
+        rate_limiter = fallback_limiter
+
     application.state.advisory_rate_limiter = rate_limiter
 
     application.add_api_route("/", root_info, methods=["GET"])

@@ -201,7 +201,7 @@ class ActionWindowTests(unittest.TestCase):
 
 class ActionWindowAPITests(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(create_app())
+        self.client = TestClient(create_app(use_redis=False))
 
     def test_valid_request_returns_deterministic_window_and_weather_summary(self):
         with patch.dict(os.environ, {}, clear=True):

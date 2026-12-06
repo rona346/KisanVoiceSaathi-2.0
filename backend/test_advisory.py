@@ -21,7 +21,7 @@ from advisory import (
     get_advisory,
     get_deterministic_advisory,
 )
-from main import app
+from main import create_app
 
 DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 
@@ -566,10 +566,109 @@ class GeminiAdvisoryTests(unittest.TestCase):
         mock_sleep.assert_not_called()
         self.assertTrue(result["is_demo_data"])
 
+    def test_shared_deadline_caps_openrouter_timeout(self):
+        err_400 = genai_errors.ClientError(
+            400,
+            {"error": {"code": 400, "message": "invalid arg", "status": "INVALID_ARGUMENT"}},
+        )
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = err_400
+        openrouter_payload = {
+            "summary": "Keep crop monitoring active.",
+            "steps": ["Inspect leaves", "Avoid spraying in wind"],
+            "caution": "Follow label dosage",
+            "category": "crop_health",
+            "provider": "OpenRouter",
+            "is_demo_data": False,
+        }
+
+        # request_deadline = 100 + 25 = 125; before openrouter, monotonic = 120 -> remaining = 5.0
+        monotonic_calls = iter([100.0, 100.0, 100.5, 100.5, 101.0, 120.0])
+        with patch.dict(
+            os.environ,
+            {"GEMINI_API_KEY": "test-gemini-key", "OPENROUTER_API_KEY": "test-or-key"},
+            clear=True,
+        ):
+            with patch("advisory.genai.Client", return_value=mock_client):
+                with patch(
+                    "advisory.time.monotonic",
+                    side_effect=lambda: next(monotonic_calls, 120.0),
+                ):
+                    with patch(
+                        "advisory._request_openrouter_advisory",
+                        return_value=openrouter_payload,
+                    ) as mock_or:
+                        result = get_advisory("My wheat leaves are yellowing", language="en")
+
+        self.assertFalse(result["is_demo_data"])
+        self.assertEqual(mock_or.call_count, 1)
+        self.assertAlmostEqual(mock_or.call_args.kwargs["timeout_seconds"], 5.0, places=2)
+
+    def test_shared_deadline_skips_openrouter_when_exhausted(self):
+        err_400 = genai_errors.ClientError(
+            400,
+            {"error": {"code": 400, "message": "invalid arg", "status": "INVALID_ARGUMENT"}},
+        )
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = err_400
+
+        # request_deadline = 100 + 25 = 125; before openrouter, monotonic = 126 -> remaining <= 0
+        monotonic_calls = iter([100.0, 100.0, 100.5])
+        with patch.dict(
+            os.environ,
+            {"GEMINI_API_KEY": "test-gemini-key", "OPENROUTER_API_KEY": "test-or-key"},
+            clear=True,
+        ):
+            with patch("advisory.genai.Client", return_value=mock_client):
+                with patch(
+                    "advisory.time.monotonic",
+                    side_effect=lambda: next(monotonic_calls, 126.0),
+                ):
+                    with patch("advisory._request_openrouter_advisory") as mock_or:
+                        result = get_advisory("My wheat leaves are yellowing", language="en")
+
+        mock_or.assert_not_called()
+        self.assertTrue(result["is_demo_data"])
+
+    def test_action_window_shared_deadline_skips_openrouter_when_exhausted(self):
+        from advisory import get_action_window_explanation
+
+        err_400 = genai_errors.ClientError(
+            400,
+            {"error": {"code": 400, "message": "invalid arg", "status": "INVALID_ARGUMENT"}},
+        )
+        mock_client = MagicMock()
+        mock_client.models.generate_content.side_effect = err_400
+
+        # request_deadline = 100 + 25 = 125; before openrouter, monotonic = 126 -> remaining <= 0
+        monotonic_calls = iter([100.0, 100.0, 100.5])
+        with patch.dict(
+            os.environ,
+            {"GEMINI_API_KEY": "test-gemini-key", "OPENROUTER_API_KEY": "test-or-key"},
+            clear=True,
+        ):
+            with patch("advisory.genai.Client", return_value=mock_client):
+                with patch(
+                    "advisory.time.monotonic",
+                    side_effect=lambda: next(monotonic_calls, 126.0),
+                ):
+                    with patch("advisory._request_openrouter_action_window_explanation") as mock_or:
+                        result = get_action_window_explanation(
+                            action="spraying",
+                            language="en",
+                            decision="avoid",
+                            rule_codes=["HIGH_WIND"],
+                            weather_summary={"temp_c": 28, "wind_kmh": 22},
+                        )
+
+        mock_or.assert_not_called()
+        self.assertEqual(result["explanation_provider"], "deterministic")
+        self.assertIsNone(result["explanation"])
+
 
 class FarmerContextAPITests(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = TestClient(create_app(use_redis=False))
 
     def test_root_endpoint_returns_service_metadata(self):
         resp = self.client.get("/")
@@ -777,7 +876,7 @@ class FarmerContextAPITests(unittest.TestCase):
 
 class WeatherAdvisoryIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = TestClient(create_app(use_redis=False))
         self.sample_weather = {
             "location": "Udaipur",
             "source": "open-meteo",

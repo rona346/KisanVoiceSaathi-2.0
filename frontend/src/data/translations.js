@@ -69,7 +69,7 @@ export const TRANSLATIONS = {
     farmerMemory: {
       title: 'मेरे खेत की जानकारी (वैकल्पिक)',
       privacyNote:
-        'आपकी सहमति के बिना कोई जानकारी सहेजी या भेजी नहीं जाती। फ़ोन, आधार या सटीक लोकेशन नहीं ली जाती।',
+        'आपकी सहमति के बिना खेत का विवरण सहेजा नहीं जाता। आपके भेजे गए सवाल और वैकल्पिक संदर्भ को सलाह देने के लिए बाहरी AI सेवा (Google Gemini / OpenRouter) पर प्रोसेस किया जाता है। फ़ोन, आधार या सटीक लोकेशन नहीं ली जाती।',
       consentLabel: 'बेहतर सलाह के लिए मेरे खेत का विवरण और पिछली 3 बातचीत याद रखें',
       consentOn: 'मेमोरी चालू',
       consentOff: 'मेमोरी बंद',
@@ -464,7 +464,7 @@ export const TRANSLATIONS = {
     farmerMemory: {
       title: 'My Farm Context (Optional)',
       privacyNote:
-        'Nothing is saved or sent without your consent. We never collect phone numbers, Aadhaar, or exact GPS.',
+        'Farm details are not saved without your consent. Questions and optional context you submit are processed by external AI providers (Google Gemini / OpenRouter) to generate advice. We never collect phone numbers, Aadhaar, or exact GPS.',
       consentLabel:
         'Remember my farm details and last 3 questions for personalized advice',
       consentOn: 'Memory ON',

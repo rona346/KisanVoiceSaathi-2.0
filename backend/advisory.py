@@ -50,6 +50,7 @@ GEMINI_MAX_RETRIES = 1
 GEMINI_RETRY_BASE_DELAY_SECONDS = 0.75
 GEMINI_RETRY_MAX_JITTER_SECONDS = 0.35
 GEMINI_MIN_RETRY_CALL_SECONDS = 1.5
+TOTAL_AI_REQUEST_BUDGET_SECONDS = 25.0
 RETRYABLE_GEMINI_STATUS_CODES = frozenset({429, 503})
 
 OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -751,6 +752,7 @@ def _request_openrouter_action_window_explanation(
     farmer_context: dict | None,
     api_key: str,
     model: str,
+    timeout_seconds: float = OPENROUTER_TIMEOUT_SECONDS,
 ) -> str:
     system_prompt, user_prompt = _build_action_window_explanation_prompts(
         action=action,
@@ -780,7 +782,7 @@ def _request_openrouter_action_window_explanation(
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=OPENROUTER_TIMEOUT_SECONDS) as resp:
+    with urllib.request.urlopen(request, timeout=max(0.1, float(timeout_seconds))) as resp:
         raw_body = resp.read().decode("utf-8")
     envelope = json.loads(raw_body)
     content = envelope["choices"][0]["message"]["content"]
@@ -802,8 +804,9 @@ def get_action_window_explanation(
 
     gemini_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     gemini_model = os.environ.get("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    request_deadline = time.monotonic() + TOTAL_AI_REQUEST_BUDGET_SECONDS
     if gemini_api_key:
-        budget_deadline = time.monotonic() + GEMINI_REQUEST_BUDGET_SECONDS
+        budget_deadline = min(request_deadline, time.monotonic() + GEMINI_REQUEST_BUDGET_SECONDS)
         for attempt in range(1, GEMINI_MAX_RETRIES + 2):
             remaining_budget = budget_deadline - time.monotonic()
             if remaining_budget <= 0:
@@ -858,7 +861,8 @@ def get_action_window_explanation(
     openrouter_model = (
         os.environ.get("OPENROUTER_MODEL", "").strip() or DEFAULT_OPENROUTER_MODEL
     )
-    if openrouter_api_key:
+    remaining_total_budget = request_deadline - time.monotonic()
+    if openrouter_api_key and remaining_total_budget > 0:
         try:
             explanation = _request_openrouter_action_window_explanation(
                 action=action,
@@ -869,6 +873,7 @@ def get_action_window_explanation(
                 farmer_context=farmer_context,
                 api_key=openrouter_api_key,
                 model=openrouter_model,
+                timeout_seconds=min(OPENROUTER_TIMEOUT_SECONDS, remaining_total_budget),
             )
             logger.info(
                 "action_window_explanation_success provider=openrouter model=%s language=%s",
@@ -1006,6 +1011,7 @@ def _request_openrouter_advisory(
     farmer_context: dict | None = None,
     recent_history: list[dict] | None = None,
     weather_context: dict | None = None,
+    timeout_seconds: float = OPENROUTER_TIMEOUT_SECONDS,
 ) -> dict:
     """Request a structured JSON advisory from OpenRouter."""
     system_prompt, user_prompt = _build_advisory_prompts(
@@ -1039,7 +1045,7 @@ def _request_openrouter_advisory(
         method="POST",
     )
 
-    with urllib.request.urlopen(request, timeout=OPENROUTER_TIMEOUT_SECONDS) as resp:
+    with urllib.request.urlopen(request, timeout=max(0.1, float(timeout_seconds))) as resp:
         raw_body = resp.read().decode("utf-8")
 
     envelope = json.loads(raw_body)
@@ -1070,6 +1076,7 @@ def get_advisory(
     farmer_context: dict | None = None,
     recent_history: list[dict] | None = None,
     weather_context: dict | None = None,
+    timeout_seconds: float = OPENROUTER_TIMEOUT_SECONDS,
 ) -> dict:
     """Return an AI advisory (Gemini primary, OpenRouter secondary) with deterministic fallback."""
     fallback = get_deterministic_advisory(question=question, language=language)
@@ -1077,8 +1084,9 @@ def get_advisory(
 
     gemini_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     gemini_model = os.environ.get("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    request_deadline = time.monotonic() + TOTAL_AI_REQUEST_BUDGET_SECONDS
     if gemini_api_key:
-        budget_deadline = time.monotonic() + GEMINI_REQUEST_BUDGET_SECONDS
+        budget_deadline = min(request_deadline, time.monotonic() + GEMINI_REQUEST_BUDGET_SECONDS)
         for attempt in range(1, GEMINI_MAX_RETRIES + 2):
             remaining_budget = budget_deadline - time.monotonic()
             if remaining_budget <= 0:
@@ -1151,7 +1159,8 @@ def get_advisory(
     openrouter_model = (
         os.environ.get("OPENROUTER_MODEL", "").strip() or DEFAULT_OPENROUTER_MODEL
     )
-    if openrouter_api_key:
+    remaining_total_budget = request_deadline - time.monotonic()
+    if openrouter_api_key and remaining_total_budget > 0:
         started_at = time.monotonic()
         try:
             result = _request_openrouter_advisory(
@@ -1163,6 +1172,7 @@ def get_advisory(
                 farmer_context=farmer_context,
                 recent_history=recent_history,
                 weather_context=clean_weather,
+                timeout_seconds=min(OPENROUTER_TIMEOUT_SECONDS, remaining_total_budget),
             )
             latency_ms = round((time.monotonic() - started_at) * 1000, 1)
             logger.info(

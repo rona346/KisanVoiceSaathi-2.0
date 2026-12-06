@@ -4,10 +4,14 @@ import math
 import os
 import threading
 import time
+import hashlib
+import uuid
 
 from fastapi import HTTPException, Request
 
 from starlette.responses import JSONResponse
+
+from upstash_redis import Redis
 
 logger = logging.getLogger("kisan_voice_saathi.rate_limit")
 
@@ -15,6 +19,7 @@ DEFAULT_RATE_LIMIT_REQUESTS = 15
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60
 MAX_TRACKED_CLIENTS = 1024
 MAX_ADVISORY_BODY_BYTES = 16384  # 16 KB
+REDIS_RATE_LIMIT_PREFIX = "kvs:rate-limit"
 
 class AdvisoryBodyLimitMiddleware:
     """Enforce the actual request body size before FastAPI parses the body."""
@@ -212,6 +217,79 @@ class SlidingWindowRateLimiter:
             oldest_cid = next(iter(self._buckets))
             self._buckets.pop(oldest_cid, None)
 
+class RedisSlidingWindowRateLimiter:
+    """Shared atomic sliding-window rate limiter backed by Upstash Redis."""
+
+    LUA_SCRIPT = """
+    local key = KEYS[1]
+    local now = tonumber(ARGV[1])
+    local window = tonumber(ARGV[2])
+    local max_requests = tonumber(ARGV[3])
+    local member = ARGV[4]
+
+    redis.call("ZREMRANGEBYSCORE", key, "-inf", now - window)
+
+    local count = redis.call("ZCARD", key)
+
+    if count >= max_requests then
+        local oldest = redis.call("ZRANGE", key, 0, 0, "WITHSCORES")
+        local retry_after = math.ceil((tonumber(oldest[2]) + window - now) / 1000)
+        return {0, math.max(1, retry_after)}
+    end
+
+    redis.call("ZADD", key, now, member)
+    redis.call("PEXPIRE", key, window + 1000)
+
+    return {1, 0}
+    """
+
+    def __init__(
+        self,
+        redis: Redis,
+        max_requests: int = DEFAULT_RATE_LIMIT_REQUESTS,
+        window_seconds: int = DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+    ) -> None:
+        self.redis = redis
+        self.max_requests = max(1, int(max_requests))
+        self.window_seconds = max(1, int(window_seconds))
+
+    def check_and_record(self, client_id: str) -> tuple[bool, int]:
+        now_ms = time.time_ns() // 1_000_000
+        client_hash = hashlib.sha256(client_id.encode("utf-8")).hexdigest()
+        key = f"{REDIS_RATE_LIMIT_PREFIX}:{client_hash}"
+
+        result = self.redis.eval(
+            self.LUA_SCRIPT,
+            keys=[key],
+            args=[
+                str(now_ms),
+                str(self.window_seconds * 1000),
+                str(self.max_requests),
+                str(uuid.uuid4()),
+            ],
+        )
+
+        return bool(int(result[0])), int(result[1])
+
+
+class FallbackRateLimiter:
+    """Use Redis when available; fall back to the local limiter on failure."""
+
+    def __init__(self, primary, fallback) -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self.max_requests = primary.max_requests
+        self.window_seconds = primary.window_seconds
+
+    def check_and_record(self, client_id: str) -> tuple[bool, int]:
+        try:
+            return self.primary.check_and_record(client_id)
+        except Exception as exc:
+            logger.error(
+                "redis_rate_limit_failed fallback=in_memory error_type=%s",
+                type(exc).__name__,
+            )
+            return self.fallback.check_and_record(client_id)
 
 def enforce_advisory_body_limit(request: Request) -> None:
     """Reject requests whose declared Content-Length exceeds MAX_ADVISORY_BODY_BYTES."""
