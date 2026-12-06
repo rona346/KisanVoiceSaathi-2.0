@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from action_window import build_action_window
 from advisory import get_action_window_explanation, get_advisory
 from rate_limit import (
+    AdvisoryBodyLimitMiddleware,
     SlidingWindowRateLimiter,
     create_rate_limit_dependency,
     enforce_advisory_body_limit,
@@ -44,6 +45,8 @@ def create_app() -> FastAPI:
         description="Voice-first agricultural advisory backend for Kisan Voice Saathi",
         version="0.1.0",
     )
+
+    application.add_middleware(AdvisoryBodyLimitMiddleware)
 
     application.add_middleware(
         CORSMiddleware,

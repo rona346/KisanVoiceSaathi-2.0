@@ -13,7 +13,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from safety import ensure_safe_action_window_explanation
+from safety import (
+    ensure_safe_action_window_explanation,
+    ensure_safe_advisory_content,
+)
 
 try:
     from google import genai
@@ -418,6 +421,12 @@ def _parse_ai_advisory(
     ]
     if not cleaned_steps:
         raise ValueError(f"No valid step strings in {provider} response.")
+
+    ensure_safe_advisory_content(
+    title=title.strip(),
+    summary=summary.strip(),
+    steps=cleaned_steps[:4],
+    )
 
     return {
         "question": question.strip(),

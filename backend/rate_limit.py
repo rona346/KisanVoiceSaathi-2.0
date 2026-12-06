@@ -7,12 +7,95 @@ import time
 
 from fastapi import HTTPException, Request
 
+from starlette.responses import JSONResponse
+
 logger = logging.getLogger("kisan_voice_saathi.rate_limit")
 
 DEFAULT_RATE_LIMIT_REQUESTS = 15
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60
 MAX_TRACKED_CLIENTS = 1024
 MAX_ADVISORY_BODY_BYTES = 16384  # 16 KB
+
+class AdvisoryBodyLimitMiddleware:
+    """Enforce the actual request body size before FastAPI parses the body."""
+
+    PROTECTED_PATHS = {
+        "/api/advisory",
+        "/api/action-window",
+    }
+
+    def __init__(self, app, max_body_bytes: int = MAX_ADVISORY_BODY_BYTES):
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope, receive, send):
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "POST"
+            or scope["path"] not in self.PROTECTED_PATHS
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        headers = {
+            key.lower(): value
+            for key, value in scope.get("headers", [])
+        }
+
+        content_length = headers.get(b"content-length")
+
+        if content_length:
+            try:
+                declared_size = int(content_length)
+            except ValueError:
+                declared_size = None
+
+            if declared_size is not None and declared_size > self.max_body_bytes:
+                await self._reject(scope, receive, send)
+                return
+
+        body_chunks = []
+        total_size = 0
+
+        while True:
+            message = await receive()
+
+            if message["type"] == "http.disconnect":
+                return
+
+            if message["type"] != "http.request":
+                continue
+
+            chunk = message.get("body", b"")
+            total_size += len(chunk)
+
+            if total_size > self.max_body_bytes:
+                await self._reject(scope, receive, send)
+                return
+
+            body_chunks.append(message)
+
+            if not message.get("more_body", False):
+                break
+
+        # Replay the buffered body to FastAPI.
+        remaining_messages = iter(body_chunks)
+
+        async def replay_receive():
+            try:
+                return next(remaining_messages)
+            except StopIteration:
+                return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+    async def _reject(self, scope, receive, send):
+        response = JSONResponse(
+            status_code=413,
+            content={"detail": "Request payload too large."},
+        )
+        await response(scope, receive, send)
+
 
 
 def _parse_positive_int(env_name: str, default: int) -> int:

@@ -4,6 +4,10 @@ from safety import (
     UnsafeActionWindowExplanation,
     detect_unsafe_action_window_explanation,
     ensure_safe_action_window_explanation,
+    UnsafeAdvisoryContent,
+    detect_unsafe_advisory_content,
+    ensure_safe_advisory_content,
+
 )
 
 
@@ -47,6 +51,65 @@ class ActionWindowSafetyTests(unittest.TestCase):
     def test_ensure_safe_raises_for_unsafe_content(self):
         with self.assertRaises(UnsafeActionWindowExplanation):
             ensure_safe_action_window_explanation("Mix pesticide with fungicide.")
+
+
+class GeneralAdvisorySafetyTests(unittest.TestCase):
+    def test_rejects_english_chemical_dosage(self):
+        reason = detect_unsafe_advisory_content(
+            "Crop treatment",
+            "Apply 2 ml pesticide per litre of water.",
+            ["Spray the mixture on the crop."],
+        )
+        self.assertEqual(reason, "chemical_dosage_or_concentration")
+
+    def test_rejects_chemical_mixing(self):
+        reason = detect_unsafe_advisory_content(
+            "Crop treatment",
+            "Mix pesticide A with fungicide B before spraying.",
+            ["Apply the mixture to the field."],
+        )
+        self.assertEqual(reason, "chemical_mixing")
+
+    def test_rejects_chemical_product_recommendation(self):
+        reason = detect_unsafe_advisory_content(
+            "Pest control",
+            "Use pesticide to control the pest.",
+            ["Inspect the crop regularly."],
+        )
+        self.assertEqual(reason, "chemical_product_recommendation")
+
+    def test_rejects_hindi_chemical_dosage(self):
+        reason = detect_unsafe_advisory_content(
+            "फसल सुरक्षा",
+            "5 मिलीलीटर कीटनाशक का उपयोग करें।",
+            ["फसल की नियमित जाँच करें।"],
+        )
+        self.assertEqual(reason, "chemical_dosage_or_concentration")
+
+    def test_rejects_hindi_chemical_recommendation(self):
+        reason = detect_unsafe_advisory_content(
+            "फसल सुरक्षा",
+            "कीटनाशक छिड़कें।",
+            ["खेत की नियमित जाँच करें।"],
+        )
+        self.assertEqual(reason, "chemical_product_recommendation")
+
+    def test_accepts_safe_general_advisory(self):
+        reason = detect_unsafe_advisory_content(
+            "Soil health",
+            "Improve soil health with compost and organic matter.",
+            ["Check soil moisture regularly.", "Consult your local KVK."],
+        )
+        self.assertIsNone(reason)
+
+    def test_ensure_safe_raises_for_unsafe_advisory(self):
+        with self.assertRaises(UnsafeAdvisoryContent):
+            ensure_safe_advisory_content(
+                "Crop treatment",
+                "Use pesticide to control pests.",
+                ["Inspect the field."],
+            )
+
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@ from rate_limit import (
     get_rate_limit_config,
 )
 
+import asyncio
+
 
 def _dummy_advisory(question: str, language: str = "en", **_kwargs) -> dict:
     return {
@@ -187,6 +189,36 @@ class RateLimitTests(unittest.TestCase):
                 )
         self.assertEqual(resp.status_code, 413)
         mock_adv.assert_not_called()
+
+
+    def test_oversized_chunked_body_without_content_length_returns_413(self):
+        with patch.dict(os.environ, {}, clear=True):
+            client = TestClient(create_app())
+
+            payload = (
+                b'{"question":"'
+                + b"x" * MAX_ADVISORY_BODY_BYTES
+                + b'","language":"en"}'
+            )
+
+            chunks = (
+                payload[index:index + 4096]
+                for index in range(0, len(payload), 4096)
+            )
+
+            with patch(
+                "main.get_advisory",
+                side_effect=_dummy_advisory,
+            ) as mock_adv:
+                resp = client.post(
+                    "/api/advisory",
+                    content=chunks,
+                    headers={"Content-Type": "application/json"},
+                )
+
+        self.assertEqual(resp.status_code, 413)
+        mock_adv.assert_not_called()
+
 
 
 if __name__ == "__main__":

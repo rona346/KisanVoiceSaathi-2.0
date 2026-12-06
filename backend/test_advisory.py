@@ -149,6 +149,51 @@ class OpenRouterAdvisoryTests(unittest.TestCase):
         _, kwargs = mock_urlopen.call_args
         self.assertEqual(kwargs["timeout"], OPENROUTER_TIMEOUT_SECONDS)
 
+    def test_openrouter_unsafe_advisory_falls_back_to_demo(self):
+        mock_ai_payload = {
+            "category": "irrigation",
+            "title": "Chemical Advisory",
+            "summary": "Apply 5 ml pesticide per litre of water.",
+            "steps": [
+                "Spray the chemical on the crop.",
+                "Check the crop after application.",
+            ],
+        }
+
+        mock_response_body = json.dumps(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(mock_ai_payload)
+                        }
+                    }
+                ]
+            }
+        ).encode("utf-8")
+
+        mock_http_response = MagicMock()
+        mock_http_response.read.return_value = mock_response_body
+        mock_http_response.__enter__.return_value = mock_http_response
+
+        with patch.dict(
+            os.environ,
+            {"OPENROUTER_API_KEY": "test-dummy-key"},
+            clear=True,
+        ):
+            with patch(
+                "advisory.urllib.request.urlopen",
+                return_value=mock_http_response,
+            ):
+                result = get_advisory(
+                    "When should I irrigate wheat?",
+                    language="en",
+                )
+
+        self.assertTrue(result["is_demo_data"])
+        self.assertEqual(result["disclaimer"], DEMO_DISCLAIMER["en"])
+        self.assertNotIn("5 ml pesticide", json.dumps(result))
+
     def test_openrouter_timeout_falls_back_to_demo(self):
         with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-dummy-key"}, clear=True):
             with patch(
@@ -238,6 +283,38 @@ class GeminiAdvisoryTests(unittest.TestCase):
         self.assertEqual(gen_kwargs["model"], "gemini-2.5-pro")
         self.assertEqual(gen_kwargs["config"].response_mime_type, "application/json")
         self.assertIs(gen_kwargs["config"].response_schema, AdvisoryLLMOutput)
+
+    def test_gemini_unsafe_advisory_falls_back_to_demo(self):
+        mock_payload = {
+            "category": "crop_health",
+            "title": "Chemical Advisory",
+            "summary": "Apply 5 ml pesticide per litre of water.",
+            "steps": [
+                "Spray the chemical on the crop.",
+                "Check the crop after application.",
+            ],
+        }
+
+        mock_response = MagicMock()
+        mock_response.text = json.dumps(mock_payload)
+
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+
+        with patch.dict(
+            os.environ,
+            {"GEMINI_API_KEY": "test-gemini-key"},
+            clear=True,
+        ):
+            with patch("advisory.genai.Client", return_value=mock_client):
+                result = get_advisory(
+                    "How should I treat my crop?",
+                    language="en",
+                )
+
+        self.assertTrue(result["is_demo_data"])
+        self.assertEqual(result["disclaimer"], DEMO_DISCLAIMER["en"])
+        self.assertNotIn("5 ml pesticide", json.dumps(result))
 
     def test_gemini_failure_falls_back_to_openrouter(self):
         mock_openrouter_payload = {

@@ -87,3 +87,83 @@ def ensure_safe_action_window_explanation(text: object) -> str:
             f"Unsafe action-window explanation rejected: {reason}"
         )
     return str(text)
+
+class UnsafeAdvisoryContent(ValueError):
+    """Raised when an AI advisory contains unsafe agricultural guidance."""
+
+
+def detect_unsafe_advisory_content(
+    title: str,
+    summary: str,
+    steps: list[str],
+) -> str | None:
+    """Detect unsafe chemical guidance in a complete AI advisory."""
+
+    cleaned = " ".join([title, summary, *steps])
+    cleaned = re.sub(r"[\r\n\t\x00-\x1f\x7f]+", " ", cleaned).strip()
+
+    chemical_terms = "(?:" + "|".join(_CHEMICAL_TERMS) + ")"
+
+    # Detect quantities or concentrations linked to chemical products.
+    dosage_patterns = (
+        rf"\b\d+(?:\.\d+)?\s*(?:ml|millilit(?:er|re)s?|g|grams?|kg|kilograms?|lit(?:er|re)s?|%|percent)\b.{{0,80}}{chemical_terms}",
+        rf"{chemical_terms}.{{0,80}}\b\d+(?:\.\d+)?\s*(?:ml|millilit(?:er|re)s?|g|grams?|kg|kilograms?|lit(?:er|re)s?|%|percent)\b",
+        rf"\b(?:dosage|dose|concentration|mixing ratio)\b.{{0,80}}{chemical_terms}",
+        rf"{chemical_terms}.{{0,80}}\b(?:dosage|dose|concentration|mixing ratio)\b",
+        rf"(?:\d+(?:\.\d+)?\s*(?:मि\.?ली\.?|मिलीलीटर|ग्राम|किलो(?:ग्राम)?|लीटर|प्रतिशत|%)).{{0,80}}{chemical_terms}",
+        rf"{chemical_terms}.{{0,80}}(?:मात्रा|खुराक|सांद्रता|अनुपात)",
+    )
+
+    if any(
+        re.search(pattern, cleaned, flags=re.IGNORECASE)
+        for pattern in dosage_patterns
+    ):
+        return "chemical_dosage_or_concentration"
+
+    # Detect instructions to mix multiple chemical products.
+    chemical_matches = re.findall(chemical_terms, cleaned, flags=re.IGNORECASE)
+
+    mixing_instruction = re.search(
+        r"\b(?:tank\s+mix|mix|mixing|combine)\b|"
+        r"(?:मिलाएं|मिलाएँ|मिश्रण|के साथ मिलाकर)",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+
+    if mixing_instruction and len(chemical_matches) >= 2:
+        return "chemical_mixing"
+
+    # Detect direct recommendations for chemical products.
+    recommendation_patterns = (
+        rf"\b(?:use|apply|spray|recommend|buy|choose)\b.{{0,80}}{chemical_terms}",
+        rf"(?:लगाएं|लगाएँ|छिड़कें|इस्तेमाल करें|उपयोग करें).{{0,80}}{chemical_terms}",
+        rf"{chemical_terms}.{{0,80}}(?:लगाएं|लगाएँ|छिड़कें|इस्तेमाल करें|उपयोग करें)",
+    )
+
+    if any(
+        re.search(pattern, cleaned, flags=re.IGNORECASE)
+        for pattern in recommendation_patterns
+    ):
+        return "chemical_product_recommendation"
+
+    # Reject explicit brand recommendations tied to chemical products.
+    if re.search(r"\b(?:brand|ब्रांडेड?)\b", cleaned, flags=re.IGNORECASE):
+        if re.search(chemical_terms, cleaned, flags=re.IGNORECASE):
+            return "chemical_brand_recommendation"
+
+    return None
+
+
+def ensure_safe_advisory_content(
+    title: str,
+    summary: str,
+    steps: list[str],
+) -> None:
+    """Reject an AI advisory if it contains prohibited chemical guidance."""
+
+    reason = detect_unsafe_advisory_content(title, summary, steps)
+
+    if reason is not None:
+        raise UnsafeAdvisoryContent(
+            f"Unsafe AI advisory rejected: {reason}"
+        )
